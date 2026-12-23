@@ -1,0 +1,213 @@
+import * as THREE from 'three';
+import './style.css';
+
+// PROJECT ZERO — Build 001: movement + arena + target practice
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ab6c3);
+scene.fog = new THREE.Fog(0x9ab6c3, 24, 75);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 120);
+camera.position.set(0, 1.7, 9);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.querySelector('#app').prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xe6f5ff, 0x52616a, 2.1));
+const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
+sun.position.set(-8, 16, 7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+scene.add(sun);
+
+const materials = {
+  floor: new THREE.MeshStandardMaterial({ color: 0x52636a, roughness: 0.95 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0x344b55, roughness: 0.9 }),
+  trim: new THREE.MeshStandardMaterial({ color: 0xf05a4f, roughness: 0.65 }),
+  crate: new THREE.MeshStandardMaterial({ color: 0xc18c61, roughness: 0.9 }),
+  target: new THREE.MeshStandardMaterial({ color: 0xe85d52, roughness: 0.7 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x18262d, roughness: 0.8 })
+};
+
+function box(w,h,d,mat,x,y,z,shadow=true){
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  mesh.position.set(x,y,z);
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+// Arena floor and perimeter
+box(44,0.5,44,materials.floor,0,-0.3,0);
+box(44,5,0.8,materials.wall,0,2.2,-22);
+box(44,5,0.8,materials.wall,0,2.2,22);
+box(0.8,5,44,materials.wall,-22,2.2,0);
+box(0.8,5,44,materials.wall,22,2.2,0);
+
+// Coloured wall bands
+box(44,0.18,0.84,materials.trim,0,0.2,-21.55,false);
+box(44,0.18,0.84,materials.trim,0,0.2,21.55,false);
+
+// Cover objects
+[
+  [-7,1,-5,3,2,2], [7,1,-7,3,2,2], [-9,1,7,3,2,3],
+  [8,1,7,3,2,3], [0,0.65,-12,5,1.3,2], [0,0.65,12,5,1.3,2],
+  [-14,0.8,0,2,1.6,4], [14,0.8,0,2,1.6,4]
+].forEach(([x,y,z,w,h,d])=>box(w,h,d,materials.crate,x,y,z));
+
+// Simple architectural pillars
+for (const x of [-15,15]) for (const z of [-15,15]) {
+  box(1.2,4,1.2,materials.wall,x,2,z);
+  box(1.35,.18,1.35,materials.trim,x,3.7,z,false);
+}
+
+// Floor markings
+const lineMat = new THREE.MeshBasicMaterial({color:0xd6e0d9});
+for (let i=-18;i<=18;i+=6) {
+  const line = new THREE.Mesh(new THREE.BoxGeometry(.045,.012,36),lineMat);
+  line.position.set(i,-.035,0); scene.add(line);
+}
+
+// Targets: simple stylized practice bots, each made from a few meshes.
+const targets = [];
+function makeTarget(x,z){
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.85,1.15,.48),materials.target);
+  body.position.y = 1.05; body.castShadow = true; group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),materials.dark);
+  head.position.y = 1.9; head.castShadow = true; group.add(head);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(.42,.09,.05),new THREE.MeshBasicMaterial({color:0x76d8f2}));
+  visor.position.set(0,1.92,-.31); group.add(visor);
+  const hitbox = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.35,.7),new THREE.MeshBasicMaterial({visible:false}));
+  hitbox.position.y=1.2; hitbox.userData.target=group; group.add(hitbox);
+  group.position.set(x,0,z);
+  group.userData.hp=1;
+  scene.add(group);
+  targets.push(group);
+}
+makeTarget(-12,-13); makeTarget(11,-14); makeTarget(0,-18);
+
+// Tiny weapon silhouette attached to camera
+const weapon = new THREE.Group();
+const gunMat = new THREE.MeshStandardMaterial({color:0x202c33,metalness:.55,roughness:.45});
+const gunBody = new THREE.Mesh(new THREE.BoxGeometry(.22,.2,.72),gunMat);
+gunBody.position.set(.38,-.32,-.65); weapon.add(gunBody);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.55,12),materials.dark);
+barrel.rotation.x=Math.PI/2; barrel.position.set(.38,-.28,-1.12); weapon.add(barrel);
+const stock = new THREE.Mesh(new THREE.BoxGeometry(.16,.25,.25),materials.trim);
+stock.position.set(.38,-.36,-.28); weapon.add(stock);
+camera.add(weapon);
+scene.add(camera);
+
+// Pointer-lock FPS controls
+const keys = {};
+let yaw=0, pitch=0, isLocked=false, ammo=12, reserve=48, score=0, lastShot=0;
+const velocity = new THREE.Vector3();
+const direction = new THREE.Vector3();
+const raycaster = new THREE.Raycaster();
+const startScreen = document.querySelector('#start-screen');
+const startButton = document.querySelector('#start-button');
+const ammoEl = document.querySelector('#ammo');
+const scoreEl = document.querySelector('#score');
+const messageEl = document.querySelector('#message');
+const hitMarker = document.querySelector('#hit-marker');
+
+function updateAmmo(){ ammoEl.innerHTML = `${ammo} <span>/ ${reserve}</span>`; }
+function announce(text){
+  messageEl.textContent=text; messageEl.style.opacity='1';
+  clearTimeout(announce.timer);
+  announce.timer=setTimeout(()=>messageEl.style.opacity='0',1100);
+}
+function startGame(){ renderer.domElement.requestPointerLock(); }
+startButton.addEventListener('click',startGame);
+document.addEventListener('pointerlockchange',()=>{
+  isLocked=document.pointerLockElement===renderer.domElement;
+  startScreen.style.display=isLocked?'none':'grid';
+  if(!isLocked) startButton.textContent='RESUME ARENA';
+});
+document.addEventListener('mousemove',(e)=>{
+  if(!isLocked)return;
+  yaw -= e.movementX*0.0022;
+  pitch -= e.movementY*0.0022;
+  pitch=Math.max(-1.35,Math.min(1.35,pitch));
+  camera.rotation.order='YXZ';
+  camera.rotation.set(pitch,yaw,0);
+});
+document.addEventListener('keydown',(e)=>{
+  keys[e.code]=true;
+  if(e.code==='KeyR' && isLocked) reload();
+});
+document.addEventListener('keyup',(e)=>keys[e.code]=false);
+document.addEventListener('mousedown',(e)=>{
+  if(e.button===0 && isLocked) shoot();
+});
+function reload(){
+  if(ammo===12 || reserve===0)return;
+  const needed=12-ammo, amount=Math.min(needed,reserve);
+  ammo+=amount; reserve-=amount; updateAmmo(); announce('RELOADED');
+}
+function shoot(){
+  const now=performance.now();
+  if(now-lastShot<180)return;
+  lastShot=now;
+  if(ammo<=0){announce('PRESS R TO RELOAD');return;}
+  ammo--; updateAmmo();
+  raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  const hitboxes=[];
+  targets.filter(t=>t.visible).forEach(t=>t.children.forEach(c=>{if(c.userData.target)hitboxes.push(c)}));
+  const hits=raycaster.intersectObjects(hitboxes,false);
+  if(hits.length){
+    const target=hits[0].object.userData.target;
+    target.visible=false; score++; scoreEl.textContent=String(score).padStart(2,'0');
+    hitMarker.style.opacity='1'; setTimeout(()=>hitMarker.style.opacity='0',120);
+    announce('TARGET ELIMINATED');
+    if(targets.every(t=>!t.visible)) announce('RANGE CLEARED — NICE WORK');
+  }
+}
+
+// Basic collision against arena perimeter and cover blocks.
+const blockers=[
+  {x:-7,z:-5,w:3,d:2},{x:7,z:-7,w:3,d:2},{x:-9,z:7,w:3,d:3},
+  {x:8,z:7,w:3,d:3},{x:0,z:-12,w:5,d:2},{x:0,z:12,w:5,d:2},
+  {x:-14,z:0,w:2,d:4},{x:14,z:0,w:2,d:4}
+];
+function collides(x,z){
+  if(x < -20.2 || x > 20.2 || z < -20.2 || z > 20.2)return true;
+  return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.38 && Math.abs(z-b.z)<b.d/2+.38);
+}
+
+const clock=new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(isLocked){
+    direction.set(0,0,0);
+    if(keys.KeyW)direction.z-=1;
+    if(keys.KeyS)direction.z+=1;
+    if(keys.KeyA)direction.x-=1;
+    if(keys.KeyD)direction.x+=1;
+    direction.normalize();
+    const speed=keys.ShiftLeft?8:5.2;
+    const moveX=(direction.x*Math.cos(yaw)+direction.z*Math.sin(yaw))*speed*dt;
+    const moveZ=(-direction.x*Math.sin(yaw)+direction.z*Math.cos(yaw))*speed*dt;
+    const nextX=camera.position.x+moveX;
+    const nextZ=camera.position.z+moveZ;
+    if(!collides(nextX,camera.position.z))camera.position.x=nextX;
+    if(!collides(camera.position.x,nextZ))camera.position.z=nextZ;
+    camera.position.y=1.7;
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+updateAmmo();

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PROJECT ZERO — Training Grounds</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="hud">
+        <div class="hud-top">
+          <div class="brand">PROJECT <b>ZERO</b><span> // TRAINING GROUNDS</span></div>
+          <div class="score"><span>BLUE</span> <b id="score">00</b> <i>—</i> <b>00</b> <span class="red">RED</span></div>
+          <div class="round">TEAM DEATHMATCH · PRACTICE</div>
+        </div>
+        <div class="crosshair"><i></i><i></i><i></i><i></i></div>
+        <div class="hud-bottom">
+          <div class="health"><small>HEALTH</small><strong>100</strong><div class="health-bar"><i></i></div></div>
+          <div class="hint">WASD MOVE&nbsp; · &nbsp;MOUSE AIM&nbsp; · &nbsp;CLICK SHOOT&nbsp; · &nbsp;ESC PAUSE</div>
+          <div class="ammo"><small>RIFLE</small><strong id="ammo">12 <span>/ 48</span></strong><div>R RELOAD</div></div>
+        </div>
+      </div>
+      <div id="start-screen" class="screen">
+        <div class="panel">
+          <div class="eyebrow">PROJECT ZERO / BUILD 001</div>
+          <h1>TRAINING<br><em>GROUNDS</em></h1>
+          <p>Your first playable FPS prototype. Enter the arena and test the basics.</p>
+          <button id="start-button">ENTER ARENA</button>
+          <div class="controls">WASD <span>MOVE</span> &nbsp; MOUSE <span>AIM</span> &nbsp; LMB <span>FIRE</span> &nbsp; R <span>RELOAD</span></div>
+        </div>
+      </div>
+      <div id="message" class="message"></div>
+      <div id="hit-marker" class="hit-marker">✕</div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
