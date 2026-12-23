@@ -106,7 +106,7 @@ scene.add(camera);
 
 // Pointer-lock FPS controls
 const keys = {};
-let yaw=0, pitch=0, isLocked=false, ammo=12, reserve=48, score=0, lastShot=0;
+let yaw=0, pitch=0, isLocked=false, playing=false, ammo=12, reserve=48, score=0, lastShot=0;
 const velocity = new THREE.Vector3();
 const direction = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
@@ -123,15 +123,40 @@ function announce(text){
   clearTimeout(announce.timer);
   announce.timer=setTimeout(()=>messageEl.style.opacity='0',1100);
 }
-function startGame(){ renderer.domElement.requestPointerLock(); }
+function pauseGame(){
+  playing=false;
+  for(const key of Object.keys(keys)) delete keys[key];
+  startScreen.style.display='grid';
+  startButton.textContent='RESUME ARENA';
+}
+function pointerLockUnavailable(){
+  if(playing && !isLocked) announce('POINTER LOCK UNAVAILABLE — ESC TO PAUSE');
+}
+function startGame(){
+  playing=true;
+  startScreen.style.display='none';
+  if(!renderer.domElement.requestPointerLock){
+    pointerLockUnavailable();
+    return;
+  }
+  try {
+    const request=renderer.domElement.requestPointerLock();
+    // Browsers may return a promise or use pointerlockerror instead.
+    request?.catch?.(pointerLockUnavailable);
+  } catch(error) {
+    pointerLockUnavailable();
+  }
+}
 startButton.addEventListener('click',startGame);
 document.addEventListener('pointerlockchange',()=>{
+  const wasLocked=isLocked;
   isLocked=document.pointerLockElement===renderer.domElement;
-  startScreen.style.display=isLocked?'none':'grid';
-  if(!isLocked) startButton.textContent='RESUME ARENA';
+  if(isLocked && !playing) document.exitPointerLock();
+  if(wasLocked && !isLocked) pauseGame();
 });
+document.addEventListener('pointerlockerror',pointerLockUnavailable);
 document.addEventListener('mousemove',(e)=>{
-  if(!isLocked)return;
+  if(!playing)return;
   yaw -= e.movementX*0.0022;
   pitch -= e.movementY*0.0022;
   pitch=Math.max(-1.35,Math.min(1.35,pitch));
@@ -139,12 +164,21 @@ document.addEventListener('mousemove',(e)=>{
   camera.rotation.set(pitch,yaw,0);
 });
 document.addEventListener('keydown',(e)=>{
+  if(e.code==='Escape' && playing){
+    pauseGame();
+    if(document.pointerLockElement===renderer.domElement) document.exitPointerLock();
+    return;
+  }
+  if(!playing)return;
   keys[e.code]=true;
-  if(e.code==='KeyR' && isLocked) reload();
+  if(e.code==='KeyR') reload();
 });
 document.addEventListener('keyup',(e)=>keys[e.code]=false);
+addEventListener('blur',()=>{
+  for(const key of Object.keys(keys)) delete keys[key];
+});
 document.addEventListener('mousedown',(e)=>{
-  if(e.button===0 && isLocked) shoot();
+  if(e.button===0 && playing) shoot();
 });
 function reload(){
   if(ammo===12 || reserve===0)return;
@@ -185,7 +219,7 @@ const clock=new THREE.Clock();
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.05);
-  if(isLocked){
+  if(playing){
     direction.set(0,0,0);
     if(keys.KeyW)direction.z-=1;
     if(keys.KeyS)direction.z+=1;
