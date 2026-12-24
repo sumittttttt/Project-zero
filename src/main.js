@@ -106,6 +106,84 @@ function makeTarget(x,z){
 }
 makeTarget(-12,-13); makeTarget(11,-14); makeTarget(0,-18);
 
+const enemies=[];
+const enemyMaterials={
+  armor:new THREE.MeshStandardMaterial({color:0x2855a6,roughness:0.72}),
+  accent:new THREE.MeshStandardMaterial({color:0xf2c94c,roughness:0.62}),
+  dark:new THREE.MeshStandardMaterial({color:0x17283d,roughness:0.78})
+};
+function createEnemy(x,z){
+  const group=new THREE.Group();
+  const indicatorMaterial=new THREE.MeshBasicMaterial({color:0x76d8f2});
+  function addPart(geometry,material,px,py,pz){
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(px,py,pz);
+    mesh.castShadow=true;
+    mesh.receiveShadow=true;
+    group.add(mesh);
+  }
+  addPart(new THREE.BoxGeometry(.68,1,.38),enemyMaterials.armor,0,1.25,0);
+  addPart(new THREE.SphereGeometry(.29,12,10),enemyMaterials.accent,0,2.02,0);
+  addPart(new THREE.BoxGeometry(.34,.1,.08),indicatorMaterial,0,2.02,-.25);
+  for(const side of [-1,1]){
+    addPart(new THREE.BoxGeometry(.2,.82,.22),enemyMaterials.accent,side*.47,1.27,0);
+    addPart(new THREE.BoxGeometry(.25,.82,.28),enemyMaterials.dark,side*.2,.36,0);
+  }
+  group.position.set(x,0,z);
+  group.userData.kind='enemy';
+  group.userData.spawnPosition=new THREE.Vector3(x,0,z);
+  group.userData.eyeHeight=2.02;
+  group.userData.detectionRadius=12;
+  group.userData.idleRotationY=group.rotation.y;
+  group.userData.detected=false;
+  group.userData.lastKnownPosition=new THREE.Vector3(x,0,z);
+  group.userData.indicatorMaterial=indicatorMaterial;
+  scene.add(group);
+  enemies.push(group);
+  return group;
+}
+createEnemy(-4,-5);
+const enemySightOrigin=new THREE.Vector3();
+const enemySightDirection=new THREE.Vector3();
+const enemySightHit=new THREE.Vector3();
+const enemySightRay=new THREE.Ray();
+function hasEnemyLineOfSight(enemy,distanceSquared){
+  enemySightOrigin.set(enemy.position.x,enemy.position.y+enemy.userData.eyeHeight,enemy.position.z);
+  enemySightDirection.subVectors(camera.position,enemySightOrigin);
+  const distance=Math.sqrt(distanceSquared);
+  if(distance===0)return true;
+  enemySightDirection.multiplyScalar(1/distance);
+  enemySightRay.set(enemySightOrigin,enemySightDirection);
+  for(const solid of solidBounds){
+    const hit=enemySightRay.intersectBox(solid.box,enemySightHit);
+    if(hit && enemySightOrigin.distanceToSquared(enemySightHit)<distanceSquared-0.01)return false;
+  }
+  return true;
+}
+function updateEnemyDetection(enemy,dt){
+  const dx=camera.position.x-enemy.position.x;
+  const dy=camera.position.y-(enemy.position.y+enemy.userData.eyeHeight);
+  const dz=camera.position.z-enemy.position.z;
+  const distanceSquared=dx*dx+dy*dy+dz*dz;
+  const inRange=distanceSquared<=enemy.userData.detectionRadius**2;
+  const wasDetected=enemy.userData.detected;
+  if(!inRange){
+    enemy.userData.detected=false;
+  }else if(hasEnemyLineOfSight(enemy,distanceSquared)){
+    enemy.userData.detected=true;
+    enemy.userData.lastKnownPosition.copy(camera.position);
+  }
+  if(wasDetected!==enemy.userData.detected){
+    enemy.userData.indicatorMaterial.color.setHex(enemy.userData.detected?0xff514d:0x76d8f2);
+  }
+  const focus=enemy.userData.detected?enemy.userData.lastKnownPosition:enemy.userData.spawnPosition;
+  const targetYaw=enemy.userData.detected
+    ?Math.atan2(-(focus.x-enemy.position.x),-(focus.z-enemy.position.z))
+    :enemy.userData.idleRotationY;
+  const angleDifference=THREE.MathUtils.euclideanModulo(targetYaw-enemy.rotation.y+Math.PI,Math.PI*2)-Math.PI;
+  enemy.rotation.y+=angleDifference*(1-Math.exp(-7*dt));
+}
+
 // Tiny weapon silhouette attached to camera
 const weapon = new THREE.Group();
 const gunMat = new THREE.MeshStandardMaterial({color:0x202c33,metalness:.55,roughness:.45});
@@ -537,6 +615,7 @@ function animate(){
     camera.rotation.order='YXZ';
     camera.rotation.set(pitch+recoilPitch,yaw,0);
   }
+  for(let i=0;i<enemies.length;i++)updateEnemyDetection(enemies[i],dt);
   renderer.render(scene,camera);
   if(monitorElapsed>=.25){
     fpsEl.textContent=String(Math.round(monitorFrames/monitorElapsed));
