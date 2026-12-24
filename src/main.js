@@ -97,7 +97,8 @@ function makeTarget(x,z){
   const hitbox = new THREE.Mesh(new THREE.BoxGeometry(1.0,2.35,.7),new THREE.MeshBasicMaterial({visible:false}));
   hitbox.position.y=1.2; hitbox.userData.target=group; group.add(hitbox);
   group.position.set(x,0,z);
-  group.userData.hp=1;
+  group.userData.maxHp=100;
+  group.userData.hp=100;
   group.userData.eliminated=false;
   group.userData.spawnPosition=new THREE.Vector3(x,0,z);
   scene.add(group);
@@ -158,7 +159,7 @@ function resetPractice(){
   for(const target of targets){
     target.visible=true;
     target.position.copy(target.userData.spawnPosition);
-    target.userData.hp=1;
+    target.userData.hp=target.userData.maxHp;
     target.userData.eliminated=false;
   }
   score=0;
@@ -286,14 +287,19 @@ function shoot(){
     if(blocked)return;
     const target=firstHit.object.userData.target;
     if(target.userData.eliminated)return;
-    target.userData.eliminated=true;
-    target.visible=false;
-    score++; scoreEl.textContent=String(score).padStart(2,'0');
     hitMarker.style.opacity='1';
     clearTimeout(hitMarkerTimer);
     hitMarkerTimer=setTimeout(()=>hitMarker.style.opacity='0',120);
-    announce('TARGET ELIMINATED');
-    if(targets.every(t=>t.userData.eliminated)) announce('RANGE CLEARED — NICE WORK');
+    target.userData.hp=Math.max(0,target.userData.hp-34);
+    if(target.userData.hp===0){
+      target.userData.eliminated=true;
+      target.visible=false;
+      score++; scoreEl.textContent=String(score).padStart(2,'0');
+      announce('TARGET ELIMINATED');
+      if(targets.every(t=>t.userData.eliminated)) announce('RANGE CLEARED — NICE WORK');
+    }else{
+      announce('TARGET HIT');
+    }
   }
 }
 
