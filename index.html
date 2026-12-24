@@ -10,14 +10,13 @@
       <div id="hud">
         <div class="hud-top">
           <div class="brand">PROJECT <b>ZERO</b><span> // TRAINING GROUNDS</span></div>
-          <div class="score"><span>BLUE</span> <b id="score">00</b> <i>—</i> <b>00</b> <span class="red">RED</span></div>
+          <div class="score"><span>PRACTICE</span> <b id="score" aria-live="polite" aria-atomic="true">00</b></div>
           <div class="round">TEAM DEATHMATCH · PRACTICE</div>
         </div>
         <div class="crosshair"><i></i><i></i><i></i><i></i></div>
         <div class="hud-bottom">
-          <div class="health"><small>HEALTH</small><strong>100</strong><div class="health-bar"><i></i></div></div>
-          <div class="hint">WASD MOVE&nbsp; · &nbsp;MOUSE AIM&nbsp; · &nbsp;CLICK SHOOT&nbsp; · &nbsp;T RESET&nbsp; · &nbsp;ESC PAUSE</div>
-          <div class="ammo"><small>RIFLE</small><strong id="ammo">12 <span>/ 48</span></strong><div>R RELOAD</div></div>
+          <div class="hint" aria-label="Gameplay controls"><span>WASD MOVE</span><span>MOUSE AIM</span><span>CLICK SHOOT</span><span>T RESET</span><span>ESC PAUSE</span></div>
+          <div class="ammo"><small>RIFLE</small><strong id="ammo" aria-live="polite" aria-atomic="true">12 <span>/ 48</span></strong><div>R RELOAD</div></div>
         </div>
       </div>
       <div id="start-screen" class="screen">
@@ -32,8 +31,8 @@
           <div class="controls">WASD <span>MOVE</span> &nbsp; MOUSE <span>AIM</span> &nbsp; LMB <span>FIRE</span> &nbsp; R <span>RELOAD</span> &nbsp; T <span>RESET</span></div>
         </div>
       </div>
-      <div id="message" class="message"></div>
-      <div id="hit-marker" class="hit-marker">✕</div>
+      <div id="message" class="message" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div id="hit-marker" class="hit-marker" aria-hidden="true">✕</div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
