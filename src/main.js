@@ -141,6 +141,8 @@ const weaponStates=[
   {name:'ASSAULT RIFLE',automatic:true,magazineSize:30,startingAmmo:30,ammo:30,startingReserve:120,reserve:120,damage:50,fireInterval:100,lastShot:0,recoil:{cameraStep:0.004,cameraMax:0.06,weaponStep:0.15,weaponMax:0.55}}
 ];
 let activeWeapon=weaponStates[0], fireHeld=false;
+const playerMaxHealth=100;
+let playerHealth=playerMaxHealth, playerDead=false;
 let yaw=0, pitch=0, recoilPitch=0, isLocked=false, playing=false, score=0, hitMarkerTimer;
 const velocity = new THREE.Vector3();
 const direction = new THREE.Vector3();
@@ -151,6 +153,7 @@ const startButton = document.querySelector('#start-button');
 const resetButton = document.querySelector('#reset-button');
 const ammoEl = document.querySelector('#ammo');
 const weaponNameEl = document.querySelector('#weapon-name');
+const playerHealthEl = document.querySelector('#player-health');
 const scoreEl = document.querySelector('#score');
 const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
@@ -164,8 +167,24 @@ function updateAmmo(){
   weaponNameEl.textContent=activeWeapon.name;
   ammoEl.innerHTML = `${activeWeapon.ammo} <span>/ ${activeWeapon.reserve}</span>`;
 }
+function updatePlayerHealth(){
+  playerHealthEl.innerHTML=`${playerHealth} <span>/ ${playerMaxHealth}</span>`;
+}
+function applyPlayerDamage(amount){
+  if(playerDead || !Number.isFinite(amount) || amount<=0)return;
+  playerHealth=Math.max(0,playerHealth-amount);
+  updatePlayerHealth();
+  if(playerHealth===0){
+    playerDead=true;
+    clearHeldKeys();
+    announce('YOU ARE DOWN — PRESS T TO RESET');
+  }
+}
 function resetPractice(){
   clearHeldKeys();
+  playerHealth=playerMaxHealth;
+  playerDead=false;
+  updatePlayerHealth();
   for(const target of targets){
     target.visible=true;
     target.position.copy(target.userData.spawnPosition);
@@ -260,7 +279,11 @@ document.addEventListener('keydown',(e)=>{
     resetPractice();
     return;
   }
-  if(!playing)return;
+  if(e.code==='KeyH'){
+    if(playing && !playerDead && !e.repeat)applyPlayerDamage(25);
+    return;
+  }
+  if(!playing || playerDead)return;
   keys[e.code]=true;
   if(e.code==='KeyR') reload();
 });
@@ -274,7 +297,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden) handleFocusLoss();
 });
 document.addEventListener('mousedown',(e)=>{
-  if(e.button===0 && playing){
+  if(e.button===0 && playing && !playerDead){
     fireHeld=true;
     shoot();
   }
@@ -300,7 +323,7 @@ function reload(){
   updateAmmo(); announce('RELOADED');
 }
 function shoot(){
-  if(!playing)return;
+  if(!playing || playerDead)return;
   const now=performance.now();
   if(now-activeWeapon.lastShot<activeWeapon.fireInterval)return;
   if(activeWeapon.ammo<=0){
@@ -390,8 +413,8 @@ function animate(){
   monitorElapsed+=frameDelta;
   monitorFrames++;
   updateWeaponObstruction(dt);
-  if(playing && fireHeld && activeWeapon.automatic)shoot();
-  if(playing){
+  if(playing && !playerDead && fireHeld && activeWeapon.automatic)shoot();
+  if(playing && !playerDead){
     direction.set(0,0,0);
     if(keys.KeyW)direction.z-=1;
     if(keys.KeyS)direction.z+=1;
@@ -427,3 +450,4 @@ addEventListener('resize',()=>{
   renderer.setSize(innerWidth,innerHeight);
 });
 updateAmmo();
+updatePlayerHealth();
