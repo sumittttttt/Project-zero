@@ -107,6 +107,30 @@ function makeTarget(x,z){
 makeTarget(-12,-13); makeTarget(11,-14); makeTarget(0,-18);
 
 const enemies=[];
+const ENEMY_DETECTION_RADIUS=15;
+const ENEMY_CHASE_SPEED=2.4;
+const ENEMY_PATROL_SPEED=1.25;
+const ENEMY_SEARCH_SPEED=1.6;
+const ENEMY_STOP_DISTANCE=3;
+const ENEMY_SEARCH_DURATION=6;
+const ENEMY_PATROL_PAUSE_MIN=0.35;
+const ENEMY_PATROL_PAUSE_MAX=1.1;
+const ENEMY_SEARCH_PAUSE_MIN=0.3;
+const ENEMY_SEARCH_PAUSE_MAX=0.7;
+const ENEMY_PATROL_WAYPOINT_MIN_DISTANCE=1.2;
+const ENEMY_PATROL_WAYPOINT_MAX_DISTANCE=3.2;
+const ENEMY_PATROL_WAYPOINT_ATTEMPTS=24;
+const ENEMY_PISTOL_DAMAGE=10;
+const ENEMY_PISTOL_FIRE_INTERVAL_MS=1000;
+const ENEMY_PISTOL_EFFECTIVE_RANGE=13.5;
+const ENEMY_PISTOL_MAGAZINE_CAPACITY=12;
+const ENEMY_PISTOL_RESERVE_AMMO=36;
+const ENEMY_PISTOL_RELOAD_DURATION_MS=1600;
+const ENEMY_PISTOL_MUZZLE_FLASH_MS=85;
+const ENEMY_PISTOL_IMPACT_FLASH_MS=140;
+const ENEMY_PISTOL_ATTACK_FLASH_MS=180;
+const ENEMY_AIM_TOLERANCE=0.12;
+const ENEMY_SEARCH_OFFSETS=[[1.2,0],[0,1.2],[-1.2,0],[0,-1.2]];
 const enemyMaterials={
   armor:new THREE.MeshStandardMaterial({color:0x2855a6,roughness:0.72}),
   accent:new THREE.MeshStandardMaterial({color:0xf2c94c,roughness:0.62}),
@@ -129,24 +153,83 @@ function createEnemy(x,z){
     addPart(new THREE.BoxGeometry(.2,.82,.22),enemyMaterials.accent,side*.47,1.27,0);
     addPart(new THREE.BoxGeometry(.25,.82,.28),enemyMaterials.dark,side*.2,.36,0);
   }
+  const pistol=new THREE.Group();
+  const pistolBody=new THREE.Mesh(new THREE.BoxGeometry(.13,.1,.32),enemyMaterials.dark);
+  pistolBody.position.set(.57,1.05,-.14);
+  pistol.add(pistolBody);
+  const pistolGrip=new THREE.Mesh(new THREE.BoxGeometry(.09,.17,.11),enemyMaterials.accent);
+  pistolGrip.position.set(.57,.94,-.04);
+  pistol.add(pistolGrip);
+  const muzzleFlash=new THREE.Mesh(
+    new THREE.SphereGeometry(.1,8,6),
+    new THREE.MeshBasicMaterial({color:0xffd166})
+  );
+  muzzleFlash.position.set(.57,1.05,-.35);
+  muzzleFlash.scale.set(.75,.75,1.4);
+  muzzleFlash.visible=false;
+  pistol.add(muzzleFlash);
+  group.add(pistol);
+  const impactFlash=new THREE.Mesh(
+    new THREE.SphereGeometry(.12,8,6),
+    new THREE.MeshBasicMaterial({color:0xff6b4a,transparent:true,opacity:.9,depthWrite:false})
+  );
+  impactFlash.visible=false;
   group.position.set(x,0,z);
   group.userData.kind='enemy';
   group.userData.spawnPosition=new THREE.Vector3(x,0,z);
   group.userData.eyeHeight=2.02;
-  group.userData.detectionRadius=12;
+  group.userData.detectionRadius=ENEMY_DETECTION_RADIUS;
   group.userData.collisionRadius=0.58;
   group.userData.idleRotationY=group.rotation.y;
   group.userData.detected=false;
+  group.userData.indicatorColor=0x76d8f2;
   group.userData.lastKnownPosition=new THREE.Vector3(x,0,z);
+  group.userData.attackFlashRemaining=0;
   group.userData.navigationActive=false;
   group.userData.navigationX=x;
   group.userData.navigationZ=z;
+  group.userData.facingX=0;
+  group.userData.facingZ=-1;
   group.userData.indicatorMaterial=indicatorMaterial;
+  group.userData.muzzleFlash=muzzleFlash;
+  group.userData.aiState='patrol';
+  group.userData.patrolTargetActive=false;
+  group.userData.patrolTargetX=x;
+  group.userData.patrolTargetZ=z;
+  group.userData.patrolPauseRemaining=0;
+  group.userData.searchRemaining=0;
+  group.userData.searchWaypointIndex=-1;
+  group.userData.searchPauseRemaining=0;
+  group.userData.pistolAmmo=ENEMY_PISTOL_MAGAZINE_CAPACITY;
+  group.userData.pistolReserve=ENEMY_PISTOL_RESERVE_AMMO;
+  group.userData.pistolCooldownRemaining=0;
+  group.userData.pistolReloadRemaining=0;
+  group.userData.muzzleFlashRemaining=0;
+  group.userData.impactFlashRemaining=0;
+  group.userData.impactFlash=impactFlash;
+  // Subtle floor overlay visualizes the same radius used by enemy detection.
+  const detectionArea=new THREE.Mesh(
+    new THREE.CircleGeometry(ENEMY_DETECTION_RADIUS,64),
+    new THREE.MeshBasicMaterial({color:0xc52f3c,transparent:true,opacity:0.1,depthWrite:false})
+  );
+  detectionArea.rotation.x=-Math.PI/2;
+  detectionArea.position.y=-0.025;
+  detectionArea.renderOrder=1;
+  group.add(detectionArea);
+  const detectionRing=new THREE.Mesh(
+    new THREE.RingGeometry(ENEMY_DETECTION_RADIUS-0.12,ENEMY_DETECTION_RADIUS,64),
+    new THREE.MeshBasicMaterial({color:0xff4a55,transparent:true,opacity:0.55,depthWrite:false})
+  );
+  detectionRing.rotation.x=-Math.PI/2;
+  detectionRing.position.y=-0.018;
+  detectionRing.renderOrder=2;
+  group.add(detectionRing);
   scene.add(group);
+  scene.add(impactFlash);
   enemies.push(group);
   return group;
 }
-createEnemy(-4,-5);
+createEnemy(-4,-7);
 const enemySightOrigin=new THREE.Vector3();
 const enemySightDirection=new THREE.Vector3();
 const enemySightHit=new THREE.Vector3();
@@ -249,74 +332,212 @@ function findEnemyWaypoint(enemy,targetX,targetZ){
   enemy.userData.navigationActive=found;
   return found;
 }
-function updateEnemyDetection(enemy,dt){
+function selectEnemyPatrolWaypoint(enemy){
+  const startX=enemy.position.x;
+  const startZ=enemy.position.z;
+  enemy.userData.navigationActive=false;
+  for(let attempt=0;attempt<ENEMY_PATROL_WAYPOINT_ATTEMPTS;attempt++){
+    const angle=Math.random()*Math.PI*2;
+    const distance=ENEMY_PATROL_WAYPOINT_MIN_DISTANCE+Math.random()*(ENEMY_PATROL_WAYPOINT_MAX_DISTANCE-ENEMY_PATROL_WAYPOINT_MIN_DISTANCE);
+    const targetX=enemy.userData.spawnPosition.x+Math.cos(angle)*distance;
+    const targetZ=enemy.userData.spawnPosition.z+Math.sin(angle)*distance;
+    const offsetX=targetX-startX;
+    const offsetZ=targetZ-startZ;
+    if(offsetX*offsetX+offsetZ*offsetZ<0.8*0.8 || enemyCollides(enemy,targetX,targetZ))continue;
+    const routeBlocked=enemyRouteBlocked(enemy,startX,startZ,targetX,targetZ);
+    if(routeBlocked && !findEnemyWaypoint(enemy,targetX,targetZ))continue;
+    enemy.userData.patrolTargetX=targetX;
+    enemy.userData.patrolTargetZ=targetZ;
+    enemy.userData.patrolTargetActive=true;
+    return true;
+  }
+  enemy.userData.patrolTargetActive=false;
+  enemy.userData.navigationActive=false;
+  return false;
+}
+function moveEnemyTowards(enemy,targetX,targetZ,speed,stopDistance,dt){
+  let focusX=targetX-enemy.position.x;
+  let focusZ=targetZ-enemy.position.z;
+  const targetDistance=Math.sqrt(focusX*focusX+focusZ*focusZ);
+  if(targetDistance<=stopDistance){
+    enemy.userData.navigationActive=false;
+    enemy.userData.facingX=focusX;
+    enemy.userData.facingZ=focusZ;
+    return true;
+  }
+  const directBlocked=enemyRouteBlocked(enemy,enemy.position.x,enemy.position.z,targetX,targetZ);
+  if(enemy.userData.navigationActive && !directBlocked)enemy.userData.navigationActive=false;
+  if(!enemy.userData.navigationActive && directBlocked)findEnemyWaypoint(enemy,targetX,targetZ);
+  const moveTargetX=enemy.userData.navigationActive?enemy.userData.navigationX:targetX;
+  const moveTargetZ=enemy.userData.navigationActive?enemy.userData.navigationZ:targetZ;
+  focusX=moveTargetX-enemy.position.x;
+  focusZ=moveTargetZ-enemy.position.z;
+  const moveDistance=Math.sqrt(focusX*focusX+focusZ*focusZ);
+  const navigationStop=enemy.userData.navigationActive?0.04:stopDistance;
+  if(moveDistance<=navigationStop){
+    if(enemy.userData.navigationActive){
+      enemy.position.x=moveTargetX;
+      enemy.position.z=moveTargetZ;
+      enemy.userData.navigationActive=false;
+    }
+    enemy.userData.facingX=focusX;
+    enemy.userData.facingZ=focusZ;
+    return false;
+  }
+  const step=Math.min(speed*dt,moveDistance-navigationStop);
+  const moveX=focusX/moveDistance*step;
+  const moveZ=focusZ/moveDistance*step;
+  const startX=enemy.position.x;
+  const startZ=enemy.position.z;
+  const nextX=startX+moveX;
+  const nextZ=startZ+moveZ;
+  if(!enemyCollides(enemy,nextX,startZ))enemy.position.x=nextX;
+  if(!enemyCollides(enemy,enemy.position.x,nextZ))enemy.position.z=nextZ;
+  const movedX=enemy.position.x-startX;
+  const movedZ=enemy.position.z-startZ;
+  enemy.userData.facingX=movedX*movedX+movedZ*movedZ>1e-8?movedX:focusX;
+  enemy.userData.facingZ=movedX*movedX+movedZ*movedZ>1e-8?movedZ:focusZ;
+  return false;
+}
+function updateEnemyAI(enemy,dt){
+  if(!playing || playerDead){
+    enemy.userData.muzzleFlash.visible=false;
+    enemy.userData.impactFlash.visible=false;
+    return;
+  }
+  enemy.userData.pistolCooldownRemaining=Math.max(0,enemy.userData.pistolCooldownRemaining-dt*1000);
+  enemy.userData.muzzleFlashRemaining=Math.max(0,enemy.userData.muzzleFlashRemaining-dt*1000);
+  enemy.userData.impactFlashRemaining=Math.max(0,enemy.userData.impactFlashRemaining-dt*1000);
+  enemy.userData.attackFlashRemaining=Math.max(0,enemy.userData.attackFlashRemaining-dt*1000);
+  enemy.userData.muzzleFlash.visible=enemy.userData.muzzleFlashRemaining>0;
+  enemy.userData.impactFlash.visible=enemy.userData.impactFlashRemaining>0;
+  if(enemy.userData.pistolReloadRemaining>0){
+    enemy.userData.pistolReloadRemaining=Math.max(0,enemy.userData.pistolReloadRemaining-dt*1000);
+    if(enemy.userData.pistolReloadRemaining===0){
+      const amount=Math.min(ENEMY_PISTOL_MAGAZINE_CAPACITY-enemy.userData.pistolAmmo,enemy.userData.pistolReserve);
+      enemy.userData.pistolAmmo+=amount;
+      enemy.userData.pistolReserve-=amount;
+    }
+  }
+
   const dx=camera.position.x-enemy.position.x;
   const dy=camera.position.y-(enemy.position.y+enemy.userData.eyeHeight);
   const dz=camera.position.z-enemy.position.z;
   const distanceSquared=dx*dx+dy*dy+dz*dz;
   const inRange=distanceSquared<=enemy.userData.detectionRadius**2;
-  const wasDetected=enemy.userData.detected;
   const visible=inRange && hasEnemyLineOfSight(enemy);
-  if(!inRange){
-    enemy.userData.detected=false;
-  }else if(visible){
+  if(!inRange)enemy.userData.detected=false;
+  if(visible){
     enemy.userData.detected=true;
     enemy.userData.lastKnownPosition.copy(camera.position);
-  }
-  if(wasDetected!==enemy.userData.detected){
-    enemy.userData.indicatorMaterial.color.setHex(enemy.userData.detected?0xff514d:0x76d8f2);
-  }
-  const focus=visible?camera.position:enemy.userData.lastKnownPosition;
-  let focusX=focus.x-enemy.position.x;
-  let focusZ=focus.z-enemy.position.z;
-  if(enemy.userData.detected){
-    const distance=Math.sqrt(focusX*focusX+focusZ*focusZ);
-    if(distance<=3){
+    if(enemy.userData.aiState!=='chase'){
       enemy.userData.navigationActive=false;
+      enemy.userData.patrolTargetActive=false;
+    }
+    enemy.userData.aiState='chase';
+  }else if(enemy.userData.aiState==='chase'){
+    enemy.userData.aiState='search';
+    enemy.userData.searchRemaining=ENEMY_SEARCH_DURATION;
+    enemy.userData.searchWaypointIndex=-1;
+    enemy.userData.searchPauseRemaining=0;
+    enemy.userData.navigationActive=false;
+  }else if(enemy.userData.aiState==='search'){
+    enemy.userData.searchRemaining-=dt;
+    if(enemy.userData.searchRemaining<=0){
+      enemy.userData.aiState='patrol';
+      enemy.userData.patrolTargetActive=false;
+      enemy.userData.patrolPauseRemaining=0;
+      enemy.userData.navigationActive=false;
+    }
+  }
+
+  let targetX=enemy.position.x;
+  let targetZ=enemy.position.z;
+  let movementSpeed=0;
+  let stoppingDistance=0;
+  if(enemy.userData.aiState==='chase'){
+    targetX=camera.position.x;
+    targetZ=camera.position.z;
+    movementSpeed=ENEMY_CHASE_SPEED;
+    stoppingDistance=ENEMY_STOP_DISTANCE;
+    moveEnemyTowards(enemy,targetX,targetZ,movementSpeed,stoppingDistance,dt);
+  }else if(enemy.userData.aiState==='search'){
+    if(enemy.userData.searchPauseRemaining>0){
+      enemy.userData.searchPauseRemaining=Math.max(0,enemy.userData.searchPauseRemaining-dt);
     }else{
-      const directBlocked=enemyRouteBlocked(enemy,enemy.position.x,enemy.position.z,focus.x,focus.z);
-      if(enemy.userData.navigationActive && !directBlocked)enemy.userData.navigationActive=false;
-      if(!enemy.userData.navigationActive && directBlocked){
-        findEnemyWaypoint(enemy,focus.x,focus.z);
-      }
-      const moveTargetX=enemy.userData.navigationActive?enemy.userData.navigationX:focus.x;
-      const moveTargetZ=enemy.userData.navigationActive?enemy.userData.navigationZ:focus.z;
-      focusX=moveTargetX-enemy.position.x;
-      focusZ=moveTargetZ-enemy.position.z;
-      const moveDistance=Math.sqrt(focusX*focusX+focusZ*focusZ);
-      const stoppingDistance=enemy.userData.navigationActive?0.04:3;
-      if(moveDistance<=stoppingDistance){
-        if(enemy.userData.navigationActive){
-          enemy.position.x=moveTargetX;
-          enemy.position.z=moveTargetZ;
-          enemy.userData.navigationActive=false;
-        }
+      if(enemy.userData.searchWaypointIndex<0){
+        targetX=enemy.userData.lastKnownPosition.x;
+        targetZ=enemy.userData.lastKnownPosition.z;
       }else{
-        const step=Math.min(2.4*dt,moveDistance-stoppingDistance);
-        const moveX=focusX/moveDistance*step;
-        const moveZ=focusZ/moveDistance*step;
-        const startX=enemy.position.x;
-        const startZ=enemy.position.z;
-        const nextX=startX+moveX;
-        const nextZ=startZ+moveZ;
-        if(!enemyCollides(enemy,nextX,startZ))enemy.position.x=nextX;
-        if(!enemyCollides(enemy,enemy.position.x,nextZ))enemy.position.z=nextZ;
-        const movedX=enemy.position.x-startX;
-        const movedZ=enemy.position.z-startZ;
-        if(movedX*movedX+movedZ*movedZ>1e-8){
-          focusX=movedX;
-          focusZ=movedZ;
-        }
+        const offset=ENEMY_SEARCH_OFFSETS[enemy.userData.searchWaypointIndex];
+        targetX=enemy.userData.lastKnownPosition.x+offset[0];
+        targetZ=enemy.userData.lastKnownPosition.z+offset[1];
+      }
+      if(moveEnemyTowards(enemy,targetX,targetZ,ENEMY_SEARCH_SPEED,enemy.userData.searchWaypointIndex<0?0.45:0.3,dt)){
+        enemy.userData.searchWaypointIndex=(enemy.userData.searchWaypointIndex+1)%ENEMY_SEARCH_OFFSETS.length;
+        enemy.userData.searchPauseRemaining=ENEMY_SEARCH_PAUSE_MIN+Math.random()*(ENEMY_SEARCH_PAUSE_MAX-ENEMY_SEARCH_PAUSE_MIN);
+        enemy.userData.navigationActive=false;
       }
     }
   }else{
-    enemy.userData.navigationActive=false;
+    if(enemy.userData.patrolPauseRemaining>0){
+      enemy.userData.patrolPauseRemaining=Math.max(0,enemy.userData.patrolPauseRemaining-dt);
+    }else{
+      if(!enemy.userData.patrolTargetActive && !selectEnemyPatrolWaypoint(enemy)){
+        enemy.userData.patrolPauseRemaining=0.2;
+      }else if(enemy.userData.patrolTargetActive){
+        targetX=enemy.userData.patrolTargetX;
+        targetZ=enemy.userData.patrolTargetZ;
+        if(moveEnemyTowards(enemy,targetX,targetZ,ENEMY_PATROL_SPEED,0.25,dt)){
+          enemy.userData.patrolTargetActive=false;
+          enemy.userData.patrolPauseRemaining=ENEMY_PATROL_PAUSE_MIN+Math.random()*(ENEMY_PATROL_PAUSE_MAX-ENEMY_PATROL_PAUSE_MIN);
+          enemy.userData.navigationActive=false;
+        }
+      }
+    }
   }
-  const targetYaw=enemy.userData.detected
-    ?Math.atan2(-focusX,-focusZ)
-    :enemy.userData.idleRotationY;
-  const angleDifference=THREE.MathUtils.euclideanModulo(targetYaw-enemy.rotation.y+Math.PI,Math.PI*2)-Math.PI;
+
+  let faceX=enemy.userData.facingX;
+  let faceZ=enemy.userData.facingZ;
+  if(visible){
+    faceX=camera.position.x-enemy.position.x;
+    faceZ=camera.position.z-enemy.position.z;
+  }
+  const targetYaw=Math.atan2(-faceX,-faceZ);
+  let angleDifference=THREE.MathUtils.euclideanModulo(targetYaw-enemy.rotation.y+Math.PI,Math.PI*2)-Math.PI;
   enemy.rotation.y+=angleDifference*(1-Math.exp(-7*dt));
+
+  if(enemy.userData.pistolAmmo===0 && enemy.userData.pistolReserve>0 && enemy.userData.pistolReloadRemaining===0){
+    enemy.userData.pistolReloadRemaining=ENEMY_PISTOL_RELOAD_DURATION_MS;
+  }
+  angleDifference=THREE.MathUtils.euclideanModulo(targetYaw-enemy.rotation.y+Math.PI,Math.PI*2)-Math.PI;
+  const attackDx=camera.position.x-enemy.position.x;
+  const attackDy=camera.position.y-(enemy.position.y+enemy.userData.eyeHeight);
+  const attackDz=camera.position.z-enemy.position.z;
+  const attackDistanceSquared=attackDx*attackDx+attackDy*attackDy+attackDz*attackDz;
+  if(visible && attackDistanceSquared<=ENEMY_PISTOL_EFFECTIVE_RANGE**2 && hasEnemyLineOfSight(enemy) && enemy.userData.pistolAmmo>0 && enemy.userData.pistolReloadRemaining===0 && enemy.userData.pistolCooldownRemaining===0 && Math.abs(angleDifference)<=ENEMY_AIM_TOLERANCE){
+    enemy.userData.pistolAmmo--;
+    enemy.userData.pistolCooldownRemaining=ENEMY_PISTOL_FIRE_INTERVAL_MS;
+    enemy.userData.muzzleFlashRemaining=ENEMY_PISTOL_MUZZLE_FLASH_MS;
+    enemy.userData.muzzleFlash.visible=true;
+    enemy.userData.attackFlashRemaining=ENEMY_PISTOL_ATTACK_FLASH_MS;
+    if(enemy.userData.pistolAmmo===0 && enemy.userData.pistolReserve>0){
+      enemy.userData.pistolReloadRemaining=ENEMY_PISTOL_RELOAD_DURATION_MS;
+    }
+    enemy.userData.impactFlash.position.set(
+      camera.position.x+(enemy.position.x-camera.position.x)*0.18,
+      Math.max(0.25,camera.position.y-0.65),
+      camera.position.z+(enemy.position.z-camera.position.z)*0.18
+    );
+    enemy.userData.impactFlashRemaining=ENEMY_PISTOL_IMPACT_FLASH_MS;
+    enemy.userData.impactFlash.visible=true;
+    applyPlayerDamage(ENEMY_PISTOL_DAMAGE);
+  }
+  const indicatorColor=enemy.userData.attackFlashRemaining>0?0xffe36b:enemy.userData.aiState==='patrol'?0x76d8f2:0xff514d;
+  if(indicatorColor!==enemy.userData.indicatorColor){
+    enemy.userData.indicatorColor=indicatorColor;
+    enemy.userData.indicatorMaterial.color.setHex(indicatorColor);
+  }
 }
 
 // Tiny weapon silhouette attached to camera
@@ -750,7 +971,7 @@ function animate(){
     camera.rotation.order='YXZ';
     camera.rotation.set(pitch+recoilPitch,yaw,0);
   }
-  for(let i=0;i<enemies.length;i++)updateEnemyDetection(enemies[i],dt);
+  for(let i=0;i<enemies.length;i++)updateEnemyAI(enemies[i],dt);
   renderer.render(scene,camera);
   if(monitorElapsed>=.25){
     fpsEl.textContent=String(Math.round(monitorFrames/monitorElapsed));
