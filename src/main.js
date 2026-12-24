@@ -130,12 +130,18 @@ for(const x of [weaponBounds.min.x,weaponBounds.max.x]){
 }
 weaponProbes.forEach(point=>camera.worldToLocal(point));
 let weaponRetraction=0;
+let weaponKickback=0;
 const obstructionRay=new THREE.Ray();
 const obstructionHit=new THREE.Vector3();
 
 // Pointer-lock FPS controls
 const keys = {};
-let yaw=0, pitch=0, isLocked=false, playing=false, ammo=12, reserve=48, score=0, lastShot=0, hitMarkerTimer;
+const weaponStates=[
+  {name:'PISTOL',automatic:false,magazineSize:12,startingAmmo:12,ammo:12,startingReserve:48,reserve:48,damage:30,fireInterval:180,lastShot:0,recoil:{cameraStep:0.012,cameraMax:0.075,weaponStep:0.12,weaponMax:0.32}},
+  {name:'ASSAULT RIFLE',automatic:true,magazineSize:30,startingAmmo:30,ammo:30,startingReserve:120,reserve:120,damage:50,fireInterval:100,lastShot:0,recoil:{cameraStep:0.004,cameraMax:0.06,weaponStep:0.15,weaponMax:0.55}}
+];
+let activeWeapon=weaponStates[0], fireHeld=false;
+let yaw=0, pitch=0, recoilPitch=0, isLocked=false, playing=false, score=0, hitMarkerTimer;
 const velocity = new THREE.Vector3();
 const direction = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
@@ -144,6 +150,7 @@ const startScreen = document.querySelector('#start-screen');
 const startButton = document.querySelector('#start-button');
 const resetButton = document.querySelector('#reset-button');
 const ammoEl = document.querySelector('#ammo');
+const weaponNameEl = document.querySelector('#weapon-name');
 const scoreEl = document.querySelector('#score');
 const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
@@ -153,7 +160,10 @@ const frameTimeEl = document.querySelector('#perf-frame-time');
 const drawCallsEl = document.querySelector('#perf-draw-calls');
 const trianglesEl = document.querySelector('#perf-triangles');
 
-function updateAmmo(){ ammoEl.innerHTML = `${ammo} <span>/ ${reserve}</span>`; }
+function updateAmmo(){
+  weaponNameEl.textContent=activeWeapon.name;
+  ammoEl.innerHTML = `${activeWeapon.ammo} <span>/ ${activeWeapon.reserve}</span>`;
+}
 function resetPractice(){
   clearHeldKeys();
   for(const target of targets){
@@ -164,10 +174,12 @@ function resetPractice(){
   }
   score=0;
   scoreEl.textContent='00';
-  ammo=12;
-  reserve=48;
+  for(const gun of weaponStates){
+    gun.ammo=gun.startingAmmo;
+    gun.reserve=gun.startingReserve;
+    gun.lastShot=0;
+  }
   updateAmmo();
-  lastShot=0;
   clearTimeout(announce.timer);
   messageEl.textContent='';
   messageEl.style.opacity='0';
@@ -182,6 +194,7 @@ function announce(text,duration=1100){
   announce.timer=setTimeout(()=>messageEl.style.opacity='0',duration);
 }
 function clearHeldKeys(){
+  fireHeld=false;
   for(const key of Object.keys(keys)) delete keys[key];
 }
 function pauseGame(){
@@ -228,7 +241,7 @@ document.addEventListener('mousemove',(e)=>{
   pitch -= e.movementY*0.0022;
   pitch=Math.max(-1.35,Math.min(1.35,pitch));
   camera.rotation.order='YXZ';
-  camera.rotation.set(pitch,yaw,0);
+  camera.rotation.set(pitch+recoilPitch,yaw,0);
 });
 document.addEventListener('keydown',(e)=>{
   if(e.code==='F3'){
@@ -261,20 +274,47 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden) handleFocusLoss();
 });
 document.addEventListener('mousedown',(e)=>{
-  if(e.button===0 && playing) shoot();
+  if(e.button===0 && playing){
+    fireHeld=true;
+    shoot();
+  }
 });
+document.addEventListener('mouseup',(e)=>{
+  if(e.button===0)fireHeld=false;
+});
+document.addEventListener('wheel',(e)=>{
+  if(!playing || e.deltaY===0)return;
+  e.preventDefault();
+  fireHeld=false;
+  const currentIndex=weaponStates.indexOf(activeWeapon);
+  const direction=e.deltaY>0?1:-1;
+  activeWeapon=weaponStates[(currentIndex+direction+weaponStates.length)%weaponStates.length];
+  updateAmmo();
+},{passive:false});
 function reload(){
-  if(ammo===12 || reserve===0)return;
-  const needed=12-ammo, amount=Math.min(needed,reserve);
-  ammo+=amount; reserve-=amount; updateAmmo(); announce('RELOADED');
+  if(activeWeapon.ammo===activeWeapon.magazineSize || activeWeapon.reserve===0)return;
+  const needed=activeWeapon.magazineSize-activeWeapon.ammo;
+  const amount=Math.min(needed,activeWeapon.reserve);
+  activeWeapon.ammo+=amount;
+  activeWeapon.reserve-=amount;
+  updateAmmo(); announce('RELOADED');
 }
 function shoot(){
+  if(!playing)return;
   const now=performance.now();
-  if(now-lastShot<180)return;
-  lastShot=now;
-  if(ammo<=0){announce(reserve>0?'PRESS R TO RELOAD':'OUT OF AMMO');return;}
-  ammo--; updateAmmo();
+  if(now-activeWeapon.lastShot<activeWeapon.fireInterval)return;
+  if(activeWeapon.ammo<=0){
+    fireHeld=false;
+    announce(activeWeapon.reserve>0?'PRESS R TO RELOAD':'OUT OF AMMO');
+    return;
+  }
+  activeWeapon.lastShot=now;
+  activeWeapon.ammo--;
+  if(activeWeapon.ammo===0)fireHeld=false;
+  updateAmmo();
   raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+  recoilPitch=Math.max(-activeWeapon.recoil.cameraMax,recoilPitch-activeWeapon.recoil.cameraStep);
+  weaponKickback=Math.min(activeWeapon.recoil.weaponMax,weaponKickback+activeWeapon.recoil.weaponStep);
   const hitboxes=[];
   targets.filter(t=>t.visible).forEach(t=>t.children.forEach(c=>{if(c.userData.target)hitboxes.push(c)}));
   const hits=raycaster.intersectObjects(hitboxes,false);
@@ -290,7 +330,7 @@ function shoot(){
     hitMarker.style.opacity='1';
     clearTimeout(hitMarkerTimer);
     hitMarkerTimer=setTimeout(()=>hitMarker.style.opacity='0',120);
-    target.userData.hp=Math.max(0,target.userData.hp-34);
+    target.userData.hp=Math.max(0,target.userData.hp-activeWeapon.damage);
     if(target.userData.hp===0){
       target.userData.eliminated=true;
       target.visible=false;
@@ -337,16 +377,20 @@ function updateWeaponObstruction(dt){
     }
   }
   targetRetraction=Math.min(targetRetraction,1.25);
-  weapon.position.z=THREE.MathUtils.damp(weapon.position.z,targetRetraction,12,dt);
-  weapon.position.y=THREE.MathUtils.damp(weapon.position.y,-targetRetraction*0.1,12,dt);
+  weaponRetraction=THREE.MathUtils.damp(weaponRetraction,targetRetraction,12,dt);
+  weaponKickback=THREE.MathUtils.damp(weaponKickback,0,18,dt);
+  weapon.position.z=weaponRetraction+weaponKickback;
+  weapon.position.y=-weaponRetraction*0.1;
 }
 function animate(){
   requestAnimationFrame(animate);
   const frameDelta=clock.getDelta();
   const dt=Math.min(frameDelta,.05);
+  recoilPitch=THREE.MathUtils.damp(recoilPitch,0,14,dt);
   monitorElapsed+=frameDelta;
   monitorFrames++;
   updateWeaponObstruction(dt);
+  if(playing && fireHeld && activeWeapon.automatic)shoot();
   if(playing){
     direction.set(0,0,0);
     if(keys.KeyW)direction.z-=1;
@@ -363,6 +407,8 @@ function animate(){
     if(!collides(camera.position.x,nextZ))camera.position.z=nextZ;
     camera.position.y=1.7;
   }
+  camera.rotation.order='YXZ';
+  camera.rotation.set(pitch+recoilPitch,yaw,0);
   renderer.render(scene,camera);
   if(monitorElapsed>=.25){
     fpsEl.textContent=String(Math.round(monitorFrames/monitorElapsed));
