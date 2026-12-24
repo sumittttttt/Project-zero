@@ -4,8 +4,10 @@ Statuses: **Done** means implemented and build-verified; it does not mean manual
 
 ## Build 004 — Game experience and content
 
+- [x] **Build 004.0 — Concept documentation complete:** approved character concepts and technical art standards recorded. No 3D production is claimed.
+- [ ] **Planned:** Produce character models one at a time, following the approved individual concept sheets and `CHARACTER_BIBLE.md`.
 - [ ] **Planned:** Resolve and verify sprint jumping; update status only after the issue is confirmed fixed.
-- [ ] **Planned:** Develop the selectable agent experience and initial four-agent roster from `GAME_DESIGN.md`.
+- [ ] **Planned:** Develop the selectable character experience and initial four-character roster from `GAME_DESIGN.md`.
 - [ ] **Planned:** Add agent-specific abilities and supporting gameplay/UI flows.
 - [ ] **Planned:** Improve round, practice and onboarding experience.
 

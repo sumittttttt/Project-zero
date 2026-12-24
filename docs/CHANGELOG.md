@@ -2,6 +2,12 @@
 
 This is a concise development record based on the repository and project history. “Build-verified” refers to production build checks reported during development; it does not imply manual gameplay testing.
 
+## Build 004.0 — Art direction
+
+- Documented the four approved character concepts in `CHARACTER_BIBLE.md` and established technical art and asset-delivery standards in `TECHNICAL_ART_STANDARDS.md`.
+- Marked concept documentation complete. This milestone did not create 3D art, character models or gameplay implementation.
+- Recorded individual approved concept sheets as the visual source of truth, one-at-a-time character production, and the shared weapon-system rule.
+
 ## Build 003 — Combat and player/enemy foundations
 
 - **003A:** Added target health and per-shot damage, hit/elimination feedback, weapon recoil, and pistol/assault-rifle switching with independent stats and ammunition.

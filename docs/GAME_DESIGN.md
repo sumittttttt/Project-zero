@@ -4,9 +4,11 @@
 
 PROJECT ZERO is an original, stylized 3D hero shooter. Its visual direction takes inspiration from the readable, graphic approach of *Valorant* while using original characters, environments and presentation. The target look uses stylized 3D hero characters, distinctive silhouettes, modern outfits, colourful environments and strong competitive readability.
 
-## Agent concepts
+## Character concepts
 
-The initial roster is planned as four selectable agents. **Viper, Nova, Ghost and Titan are working names and concepts**, not a claim that selectable agents currently exist in the prototype. Future agents are expected to have distinct identities and agent-specific abilities; ability designs remain future work.
+The approved initial roster concepts are **Yuma (Agent 01), Sara (Agent 02), Ghost (Agent 03) and Zero (Agent 04)**. Their individual approved concept sheets are the visual source of truth; the combined lineup poster is not a substitute. Do not redesign or reinterpret an approved character without approval. Full visual definitions are in `CHARACTER_BIBLE.md`.
+
+The character concepts are documented, but selectable characters and production models do not yet exist in the inspected prototype. Future agents are expected to have distinct identities and agent-specific abilities; ability designs remain future work. Agents use the shared weapon system and do not receive unique personal weapons.
 
 ## Current prototype design
 
@@ -20,6 +22,9 @@ These systems are represented in the current implementation; build verification 
 
 ## Future ideas (not implemented)
 
-- Selectable agents and agent-specific abilities.
+- Production character models and selectable characters, introduced one at a time.
+- Agent-specific abilities and effects.
 - Expanded maps, game modes and online Team Deathmatch.
 - Further enemy behavior and presentation beyond the current patrol, awareness, navigation and pistol prototype.
+
+See `TECHNICAL_ART_STANDARDS.md` for model, material, rigging and asset-delivery requirements.

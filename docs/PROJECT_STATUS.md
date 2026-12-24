@@ -11,6 +11,7 @@ PROJECT ZERO is an original browser-based, first-person 3D shooter prototype. Th
 - **Build 001 — Implemented; build-verified.** Initial browser FPS training prototype and arena entry flow.
 - **Build 002 — Implemented; build-verified.** Practice gameplay reliability, HUD, performance monitoring and rendering work.
 - **Build 003 — Implemented in prototype; build-verified.** Combat foundation, player systems and basic enemy AI.
+- **Build 004.0 — Concept documentation complete.** Four approved character concepts and technical art standards are documented. This is documentation completion only: no character models, art assets or gameplay systems were produced in this task.
 - **Manual testing:** Do not infer from a successful build. The sprint-jump issue is user-reported and remains unresolved; other feature-level manual test status is not recorded here unless confirmed by the user.
 - **Committed:** Git status was clean when this documentation was started. That does not establish when or whether individual features were committed.
 
@@ -28,4 +29,4 @@ Status below describes what is present in the inspected source. A build verifies
 
 ## Next work
 
-See `ROADMAP.md`. Planned builds are not implemented until the code and status are updated and verified.
+See `ROADMAP.md`. Character production must follow `CHARACTER_BIBLE.md` and `TECHNICAL_ART_STANDARDS.md`. Planned builds are not implemented until the code/assets and status are updated and verified.
