@@ -134,9 +134,13 @@ function createEnemy(x,z){
   group.userData.spawnPosition=new THREE.Vector3(x,0,z);
   group.userData.eyeHeight=2.02;
   group.userData.detectionRadius=12;
+  group.userData.collisionRadius=0.58;
   group.userData.idleRotationY=group.rotation.y;
   group.userData.detected=false;
   group.userData.lastKnownPosition=new THREE.Vector3(x,0,z);
+  group.userData.navigationActive=false;
+  group.userData.navigationX=x;
+  group.userData.navigationZ=z;
   group.userData.indicatorMaterial=indicatorMaterial;
   scene.add(group);
   enemies.push(group);
@@ -147,18 +151,103 @@ const enemySightOrigin=new THREE.Vector3();
 const enemySightDirection=new THREE.Vector3();
 const enemySightHit=new THREE.Vector3();
 const enemySightRay=new THREE.Ray();
-function hasEnemyLineOfSight(enemy,distanceSquared){
+function hasEnemyLineOfSight(enemy){
   enemySightOrigin.set(enemy.position.x,enemy.position.y+enemy.userData.eyeHeight,enemy.position.z);
-  enemySightDirection.subVectors(camera.position,enemySightOrigin);
-  const distance=Math.sqrt(distanceSquared);
-  if(distance===0)return true;
-  enemySightDirection.multiplyScalar(1/distance);
-  enemySightRay.set(enemySightOrigin,enemySightDirection);
-  for(const solid of solidBounds){
-    const hit=enemySightRay.intersectBox(solid.box,enemySightHit);
-    if(hit && enemySightOrigin.distanceToSquared(enemySightHit)<distanceSquared-0.01)return false;
+  for(let point=0;point<3;point++){
+    const targetY=point===0?Math.max(0.25,camera.position.y-1.1):point===1?camera.position.y-0.45:camera.position.y;
+    enemySightDirection.set(
+      camera.position.x-enemySightOrigin.x,
+      targetY-enemySightOrigin.y,
+      camera.position.z-enemySightOrigin.z
+    );
+    const distanceSquared=enemySightDirection.lengthSq();
+    const distance=Math.sqrt(distanceSquared);
+    if(distance===0)return true;
+    enemySightDirection.multiplyScalar(1/distance);
+    enemySightRay.set(enemySightOrigin,enemySightDirection);
+    let blocked=false;
+    for(const solid of solidBounds){
+      const hit=enemySightRay.intersectBox(solid.box,enemySightHit);
+      if(hit && enemySightOrigin.distanceToSquared(enemySightHit)<distanceSquared-0.01){
+        blocked=true;
+        break;
+      }
+    }
+    if(!blocked)return true;
   }
-  return true;
+  return false;
+}
+function enemyCollides(enemy,x,z){
+  const radius=enemy.userData.collisionRadius;
+  for(const solid of solidBounds){
+    const nearestX=Math.max(solid.x-solid.halfWidth,Math.min(x,solid.x+solid.halfWidth));
+    const nearestZ=Math.max(solid.z-solid.halfDepth,Math.min(z,solid.z+solid.halfDepth));
+    const dx=x-nearestX;
+    const dz=z-nearestZ;
+    if(dx*dx+dz*dz<radius*radius)return true;
+  }
+  return false;
+}
+function enemyRouteBlocked(enemy,startX,startZ,endX,endZ){
+  const radius=enemy.userData.collisionRadius;
+  const moveX=endX-startX;
+  const moveZ=endZ-startZ;
+  for(const solid of solidBounds){
+    const minX=solid.x-solid.halfWidth-radius;
+    const maxX=solid.x+solid.halfWidth+radius;
+    const minZ=solid.z-solid.halfDepth-radius;
+    const maxZ=solid.z+solid.halfDepth+radius;
+    let enter=0,exit=1;
+    if(Math.abs(moveX)<1e-8){
+      if(startX<minX || startX>maxX)continue;
+    }else{
+      let first=(minX-startX)/moveX;
+      let last=(maxX-startX)/moveX;
+      if(first>last){const swap=first;first=last;last=swap;}
+      enter=Math.max(enter,first);
+      exit=Math.min(exit,last);
+    }
+    if(Math.abs(moveZ)<1e-8){
+      if(startZ<minZ || startZ>maxZ)continue;
+    }else{
+      let first=(minZ-startZ)/moveZ;
+      let last=(maxZ-startZ)/moveZ;
+      if(first>last){const swap=first;first=last;last=swap;}
+      enter=Math.max(enter,first);
+      exit=Math.min(exit,last);
+    }
+    if(enter<=exit && exit>=0 && enter<1-1e-4)return true;
+  }
+  return false;
+}
+function findEnemyWaypoint(enemy,targetX,targetZ){
+  const margin=enemy.userData.collisionRadius+0.22;
+  const startX=enemy.position.x;
+  const startZ=enemy.position.z;
+  let bestRoute=Infinity;
+  let found=false;
+  for(const solid of solidBounds){
+    const offsetX=solid.halfWidth+margin;
+    const offsetZ=solid.halfDepth+margin;
+    for(let sideX=-1;sideX<=1;sideX+=2){
+      for(let sideZ=-1;sideZ<=1;sideZ+=2){
+        const pointX=solid.x+sideX*offsetX;
+        const pointZ=solid.z+sideZ*offsetZ;
+        if(enemyCollides(enemy,pointX,pointZ))continue;
+        if(enemyRouteBlocked(enemy,startX,startZ,pointX,pointZ))continue;
+        if(enemyRouteBlocked(enemy,pointX,pointZ,targetX,targetZ))continue;
+        const route=Math.hypot(pointX-startX,pointZ-startZ)+Math.hypot(targetX-pointX,targetZ-pointZ);
+        if(route<bestRoute){
+          bestRoute=route;
+          enemy.userData.navigationX=pointX;
+          enemy.userData.navigationZ=pointZ;
+          found=true;
+        }
+      }
+    }
+  }
+  enemy.userData.navigationActive=found;
+  return found;
 }
 function updateEnemyDetection(enemy,dt){
   const dx=camera.position.x-enemy.position.x;
@@ -167,18 +256,64 @@ function updateEnemyDetection(enemy,dt){
   const distanceSquared=dx*dx+dy*dy+dz*dz;
   const inRange=distanceSquared<=enemy.userData.detectionRadius**2;
   const wasDetected=enemy.userData.detected;
+  const visible=inRange && hasEnemyLineOfSight(enemy);
   if(!inRange){
     enemy.userData.detected=false;
-  }else if(hasEnemyLineOfSight(enemy,distanceSquared)){
+  }else if(visible){
     enemy.userData.detected=true;
     enemy.userData.lastKnownPosition.copy(camera.position);
   }
   if(wasDetected!==enemy.userData.detected){
     enemy.userData.indicatorMaterial.color.setHex(enemy.userData.detected?0xff514d:0x76d8f2);
   }
-  const focus=enemy.userData.detected?enemy.userData.lastKnownPosition:enemy.userData.spawnPosition;
+  const focus=visible?camera.position:enemy.userData.lastKnownPosition;
+  let focusX=focus.x-enemy.position.x;
+  let focusZ=focus.z-enemy.position.z;
+  if(enemy.userData.detected){
+    const distance=Math.sqrt(focusX*focusX+focusZ*focusZ);
+    if(distance<=3){
+      enemy.userData.navigationActive=false;
+    }else{
+      const directBlocked=enemyRouteBlocked(enemy,enemy.position.x,enemy.position.z,focus.x,focus.z);
+      if(enemy.userData.navigationActive && !directBlocked)enemy.userData.navigationActive=false;
+      if(!enemy.userData.navigationActive && directBlocked){
+        findEnemyWaypoint(enemy,focus.x,focus.z);
+      }
+      const moveTargetX=enemy.userData.navigationActive?enemy.userData.navigationX:focus.x;
+      const moveTargetZ=enemy.userData.navigationActive?enemy.userData.navigationZ:focus.z;
+      focusX=moveTargetX-enemy.position.x;
+      focusZ=moveTargetZ-enemy.position.z;
+      const moveDistance=Math.sqrt(focusX*focusX+focusZ*focusZ);
+      const stoppingDistance=enemy.userData.navigationActive?0.04:3;
+      if(moveDistance<=stoppingDistance){
+        if(enemy.userData.navigationActive){
+          enemy.position.x=moveTargetX;
+          enemy.position.z=moveTargetZ;
+          enemy.userData.navigationActive=false;
+        }
+      }else{
+        const step=Math.min(2.4*dt,moveDistance-stoppingDistance);
+        const moveX=focusX/moveDistance*step;
+        const moveZ=focusZ/moveDistance*step;
+        const startX=enemy.position.x;
+        const startZ=enemy.position.z;
+        const nextX=startX+moveX;
+        const nextZ=startZ+moveZ;
+        if(!enemyCollides(enemy,nextX,startZ))enemy.position.x=nextX;
+        if(!enemyCollides(enemy,enemy.position.x,nextZ))enemy.position.z=nextZ;
+        const movedX=enemy.position.x-startX;
+        const movedZ=enemy.position.z-startZ;
+        if(movedX*movedX+movedZ*movedZ>1e-8){
+          focusX=movedX;
+          focusZ=movedZ;
+        }
+      }
+    }
+  }else{
+    enemy.userData.navigationActive=false;
+  }
   const targetYaw=enemy.userData.detected
-    ?Math.atan2(-(focus.x-enemy.position.x),-(focus.z-enemy.position.z))
+    ?Math.atan2(-focusX,-focusZ)
     :enemy.userData.idleRotationY;
   const angleDifference=THREE.MathUtils.euclideanModulo(targetYaw-enemy.rotation.y+Math.PI,Math.PI*2)-Math.PI;
   enemy.rotation.y+=angleDifference*(1-Math.exp(-7*dt));
