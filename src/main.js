@@ -33,6 +33,7 @@ const materials = {
   dark: new THREE.MeshStandardMaterial({ color: 0x18262d, roughness: 0.8 })
 };
 
+const solidBounds=[];
 function box(w,h,d,mat,x,y,z,shadow=true){
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
   mesh.position.set(x,y,z);
@@ -41,13 +42,18 @@ function box(w,h,d,mat,x,y,z,shadow=true){
   scene.add(mesh);
   return mesh;
 }
+function solidBox(w,h,d,mat,x,y,z,shadow=true){
+  const mesh=box(w,h,d,mat,x,y,z,shadow);
+  solidBounds.push({x,z,halfWidth:w/2,halfDepth:d/2,box:new THREE.Box3().setFromObject(mesh)});
+  return mesh;
+}
 
 // Arena floor and perimeter
 box(44,0.5,44,materials.floor,0,-0.3,0);
-box(44,5,0.8,materials.wall,0,2.2,-22);
-box(44,5,0.8,materials.wall,0,2.2,22);
-box(0.8,5,44,materials.wall,-22,2.2,0);
-box(0.8,5,44,materials.wall,22,2.2,0);
+solidBox(44,5,0.8,materials.wall,0,2.2,-22);
+solidBox(44,5,0.8,materials.wall,0,2.2,22);
+solidBox(0.8,5,44,materials.wall,-22,2.2,0);
+solidBox(0.8,5,44,materials.wall,22,2.2,0);
 
 // Coloured wall bands
 box(44,0.18,0.84,materials.trim,0,0.2,-21.55,false);
@@ -58,11 +64,11 @@ box(44,0.18,0.84,materials.trim,0,0.2,21.55,false);
   [-7,1,-5,3,2,2], [7,1,-7,3,2,2], [-9,1,7,3,2,3],
   [8,1,7,3,2,3], [0,0.65,-12,5,1.3,2], [0,0.65,12,5,1.3,2],
   [-14,0.8,0,2,1.6,4], [14,0.8,0,2,1.6,4]
-].forEach(([x,y,z,w,h,d])=>box(w,h,d,materials.crate,x,y,z));
+].forEach(([x,y,z,w,h,d])=>solidBox(w,h,d,materials.crate,x,y,z));
 
 // Simple architectural pillars
 for (const x of [-15,15]) for (const z of [-15,15]) {
-  box(1.2,4,1.2,materials.wall,x,2,z);
+  solidBox(1.2,4,1.2,materials.wall,x,2,z);
   box(1.35,.18,1.35,materials.trim,x,3.7,z,false);
 }
 
@@ -103,6 +109,21 @@ const stock = new THREE.Mesh(new THREE.BoxGeometry(.16,.25,.25),materials.trim);
 stock.position.set(.38,-.36,-.28); weapon.add(stock);
 camera.add(weapon);
 scene.add(camera);
+camera.updateMatrixWorld(true);
+weapon.updateMatrixWorld(true);
+const weaponBounds=new THREE.Box3().setFromObject(weapon);
+const weaponProbes=[weaponBounds.getCenter(new THREE.Vector3())];
+for(const x of [weaponBounds.min.x,weaponBounds.max.x]){
+  for(const y of [weaponBounds.min.y,weaponBounds.max.y]){
+    for(const z of [weaponBounds.min.z,weaponBounds.max.z]){
+      weaponProbes.push(new THREE.Vector3(x,y,z));
+    }
+  }
+}
+weaponProbes.forEach(point=>camera.worldToLocal(point));
+let weaponRetraction=0;
+const obstructionRay=new THREE.Ray();
+const obstructionHit=new THREE.Vector3();
 
 // Pointer-lock FPS controls
 const keys = {};
@@ -118,21 +139,26 @@ const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
 
 function updateAmmo(){ ammoEl.innerHTML = `${ammo} <span>/ ${reserve}</span>`; }
-function announce(text){
+function announce(text,duration=1100){
   messageEl.textContent=text; messageEl.style.opacity='1';
   clearTimeout(announce.timer);
-  announce.timer=setTimeout(()=>messageEl.style.opacity='0',1100);
+  announce.timer=setTimeout(()=>messageEl.style.opacity='0',duration);
+}
+function clearHeldKeys(){
+  for(const key of Object.keys(keys)) delete keys[key];
 }
 function pauseGame(){
   playing=false;
-  for(const key of Object.keys(keys)) delete keys[key];
+  clearHeldKeys();
   startScreen.style.display='grid';
   startButton.textContent='RESUME ARENA';
+  if(document.pointerLockElement===renderer.domElement) document.exitPointerLock();
 }
 function pointerLockUnavailable(){
-  if(playing && !isLocked) announce('POINTER LOCK UNAVAILABLE — ESC TO PAUSE');
+  if(playing && !isLocked) announce('POINTER LOCK UNAVAILABLE — MOUSE AIM IS LIMITED. PRESS ESC TO PAUSE.',4500);
 }
 function startGame(){
+  clearHeldKeys();
   playing=true;
   startScreen.style.display='none';
   if(!renderer.domElement.requestPointerLock){
@@ -152,7 +178,7 @@ document.addEventListener('pointerlockchange',()=>{
   const wasLocked=isLocked;
   isLocked=document.pointerLockElement===renderer.domElement;
   if(isLocked && !playing) document.exitPointerLock();
-  if(wasLocked && !isLocked) pauseGame();
+  if(wasLocked && !isLocked && playing) pauseGame();
 });
 document.addEventListener('pointerlockerror',pointerLockUnavailable);
 document.addEventListener('mousemove',(e)=>{
@@ -166,7 +192,6 @@ document.addEventListener('mousemove',(e)=>{
 document.addEventListener('keydown',(e)=>{
   if(e.code==='Escape' && playing){
     pauseGame();
-    if(document.pointerLockElement===renderer.domElement) document.exitPointerLock();
     return;
   }
   if(!playing)return;
@@ -174,8 +199,13 @@ document.addEventListener('keydown',(e)=>{
   if(e.code==='KeyR') reload();
 });
 document.addEventListener('keyup',(e)=>keys[e.code]=false);
-addEventListener('blur',()=>{
-  for(const key of Object.keys(keys)) delete keys[key];
+function handleFocusLoss(){
+  clearHeldKeys();
+  if(playing) pauseGame();
+}
+addEventListener('blur',handleFocusLoss);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) handleFocusLoss();
 });
 document.addEventListener('mousedown',(e)=>{
   if(e.button===0 && playing) shoot();
@@ -204,21 +234,46 @@ function shoot(){
   }
 }
 
-// Basic collision against arena perimeter and cover blocks.
-const blockers=[
-  {x:-7,z:-5,w:3,d:2},{x:7,z:-7,w:3,d:2},{x:-9,z:7,w:3,d:3},
-  {x:8,z:7,w:3,d:3},{x:0,z:-12,w:5,d:2},{x:0,z:12,w:5,d:2},
-  {x:-14,z:0,w:2,d:4},{x:14,z:0,w:2,d:4}
-];
+// Circular player footprint against geometry-backed solid boxes.
+const playerRadius=0.38;
 function collides(x,z){
-  if(x < -20.2 || x > 20.2 || z < -20.2 || z > 20.2)return true;
-  return blockers.some(b=>Math.abs(x-b.x)<b.w/2+.38 && Math.abs(z-b.z)<b.d/2+.38);
+  return solidBounds.some(b=>{
+    const nearestX=Math.max(b.x-b.halfWidth,Math.min(x,b.x+b.halfWidth));
+    const nearestZ=Math.max(b.z-b.halfDepth,Math.min(z,b.z+b.halfDepth));
+    const dx=x-nearestX;
+    const dz=z-nearestZ;
+    return dx*dx+dz*dz<playerRadius*playerRadius;
+  });
 }
 
 const clock=new THREE.Clock();
+function updateWeaponObstruction(dt){
+  camera.updateMatrixWorld(true);
+  const origin=camera.getWorldPosition(new THREE.Vector3());
+  let targetRetraction=0;
+  for(const probe of weaponProbes){
+    const endpoint=camera.localToWorld(probe.clone());
+    const rayDirection=endpoint.clone().sub(origin);
+    const endpointDistance=rayDirection.length();
+    obstructionRay.set(origin,rayDirection.normalize());
+    for(const solid of solidBounds){
+      const hit=obstructionRay.intersectBox(solid.box,obstructionHit);
+      if(hit){
+        const hitDistance=origin.distanceTo(hit);
+        if(hitDistance<endpointDistance){
+          targetRetraction=Math.max(targetRetraction,endpointDistance-hitDistance+0.06);
+        }
+      }
+    }
+  }
+  targetRetraction=Math.min(targetRetraction,1.25);
+  weapon.position.z=THREE.MathUtils.damp(weapon.position.z,targetRetraction,12,dt);
+  weapon.position.y=THREE.MathUtils.damp(weapon.position.y,-targetRetraction*0.1,12,dt);
+}
 function animate(){
   requestAnimationFrame(animate);
   const dt=Math.min(clock.getDelta(),.05);
+  updateWeaponObstruction(dt);
   if(playing){
     direction.set(0,0,0);
     if(keys.KeyW)direction.z-=1;
