@@ -143,6 +143,8 @@ const weaponStates=[
 let activeWeapon=weaponStates[0], fireHeld=false;
 const playerMaxHealth=100;
 let playerHealth=playerMaxHealth, playerDead=false;
+let cameraStanceHeight=1.7, jumpHeight=0, verticalVelocity=0, grounded=true, jumpBufferRemaining=0;
+let deathAnimationActive=false, deathAnimationElapsed=0, deathStartHeight=1.7, deathStartPitch=0, deathStartYaw=0;
 let damageFlashTimer, damageIndicatorTimer;
 let yaw=0, pitch=0, recoilPitch=0, isLocked=false, playing=false, score=0, hitMarkerTimer;
 const velocity = new THREE.Vector3();
@@ -208,14 +210,30 @@ function applyPlayerDamage(amount){
   if(playerHealth===0){
     playerDead=true;
     clearHeldKeys();
-    deathOverlay.hidden=false;
+    jumpHeight=0;
+    verticalVelocity=0;
+    grounded=true;
+    deathStartHeight=camera.position.y;
+    deathStartPitch=pitch+recoilPitch;
+    deathStartYaw=yaw;
+    recoilPitch=0;
+    deathAnimationElapsed=0;
+    deathAnimationActive=true;
+    deathOverlay.hidden=true;
     announce('YOU ARE DOWN — PRESS T TO RESET');
   }
 }
 function resetPractice(){
+  const wasDead=playerDead;
   clearHeldKeys();
   playerHealth=playerMaxHealth;
   playerDead=false;
+  deathAnimationActive=false;
+  deathAnimationElapsed=0;
+  jumpHeight=0;
+  verticalVelocity=0;
+  grounded=true;
+  jumpBufferRemaining=0;
   updatePlayerHealth();
   clearDamageEffects();
   deathOverlay.hidden=true;
@@ -238,8 +256,18 @@ function resetPractice(){
   messageEl.style.opacity='0';
   clearTimeout(hitMarkerTimer);
   hitMarker.style.opacity='0';
-  camera.position.y=1.7;
-  if(collides(camera.position.x,camera.position.z)) camera.position.set(0,1.7,9);
+  if(wasDead){
+    cameraStanceHeight=1.7;
+    camera.position.set(0,1.7,9);
+    yaw=0;
+    pitch=0;
+    recoilPitch=0;
+    velocity.set(0,0,0);
+    direction.set(0,0,0);
+    camera.rotation.order='YXZ';
+    camera.rotation.set(0,0,0);
+  }
+  if(collides(camera.position.x,camera.position.z)) camera.position.set(0,cameraStanceHeight,9);
 }
 function announce(text,duration=1100){
   messageEl.textContent=text; messageEl.style.opacity='1';
@@ -248,6 +276,7 @@ function announce(text,duration=1100){
 }
 function clearHeldKeys(){
   fireHeld=false;
+  jumpBufferRemaining=0;
   for(const key of Object.keys(keys)) delete keys[key];
 }
 function pauseGame(){
@@ -289,7 +318,7 @@ document.addEventListener('pointerlockchange',()=>{
 });
 document.addEventListener('pointerlockerror',pointerLockUnavailable);
 document.addEventListener('mousemove',(e)=>{
-  if(!playing)return;
+  if(!playing || playerDead)return;
   yaw -= e.movementX*0.0022;
   pitch -= e.movementY*0.0022;
   pitch=Math.max(-1.35,Math.min(1.35,pitch));
@@ -297,6 +326,10 @@ document.addEventListener('mousemove',(e)=>{
   camera.rotation.set(pitch+recoilPitch,yaw,0);
 });
 document.addEventListener('keydown',(e)=>{
+  if(playerDead && deathAnimationActive){
+    if(e.code==='Space')e.preventDefault();
+    return;
+  }
   if(e.code==='F3'){
     e.preventDefault();
     if(!e.repeat){
@@ -315,6 +348,11 @@ document.addEventListener('keydown',(e)=>{
   }
   if(e.code==='KeyH'){
     if(playing && !playerDead && !e.repeat)applyPlayerDamage(25);
+    return;
+  }
+  if(e.code==='Space'){
+    if(playing)e.preventDefault();
+    if(playing && !playerDead && !e.repeat)jumpBufferRemaining=0.14;
     return;
   }
   if(!playing || playerDead)return;
@@ -340,7 +378,7 @@ document.addEventListener('mouseup',(e)=>{
   if(e.button===0)fireHeld=false;
 });
 document.addEventListener('wheel',(e)=>{
-  if(!playing || e.deltaY===0)return;
+  if(!playing || playerDead || e.deltaY===0)return;
   e.preventDefault();
   fireHeld=false;
   const currentIndex=weaponStates.indexOf(activeWeapon);
@@ -448,6 +486,12 @@ function animate(){
   monitorFrames++;
   updateWeaponObstruction(dt);
   if(playing && !playerDead && fireHeld && activeWeapon.automatic)shoot();
+  jumpBufferRemaining=Math.max(0,jumpBufferRemaining-dt);
+  if(playing && !playerDead && grounded && jumpBufferRemaining>0){
+    jumpBufferRemaining=0;
+    grounded=false;
+    verticalVelocity=5.5;
+  }
   if(playing && !playerDead){
     direction.set(0,0,0);
     if(keys.KeyW)direction.z-=1;
@@ -455,17 +499,44 @@ function animate(){
     if(keys.KeyA)direction.x-=1;
     if(keys.KeyD)direction.x+=1;
     direction.normalize();
-    const speed=keys.ShiftLeft?8:5.2;
+    const speed=keys.ControlLeft?2.6:(keys.ShiftLeft?8:5.2);
     const moveX=(direction.x*Math.cos(yaw)+direction.z*Math.sin(yaw))*speed*dt;
     const moveZ=(-direction.x*Math.sin(yaw)+direction.z*Math.cos(yaw))*speed*dt;
     const nextX=camera.position.x+moveX;
     const nextZ=camera.position.z+moveZ;
     if(!collides(nextX,camera.position.z))camera.position.x=nextX;
     if(!collides(camera.position.x,nextZ))camera.position.z=nextZ;
-    camera.position.y=1.7;
   }
-  camera.rotation.order='YXZ';
-  camera.rotation.set(pitch+recoilPitch,yaw,0);
+  if(playerDead){
+    if(deathAnimationActive){
+      deathAnimationElapsed=Math.min(deathAnimationElapsed+dt,1.15);
+      const progress=deathAnimationElapsed/1.15;
+      const easedProgress=progress*progress*(3-2*progress);
+      const fallArc=Math.sin(progress*Math.PI)*0.12;
+      camera.position.y=deathStartHeight+(0.22-deathStartHeight)*easedProgress+fallArc;
+      camera.rotation.order='YXZ';
+      camera.rotation.set(deathStartPitch+(-1.45-deathStartPitch)*easedProgress,deathStartYaw,0);
+      if(progress===1){
+        deathAnimationActive=false;
+        deathOverlay.hidden=false;
+      }
+    }
+  }else{
+    const targetCameraHeight=playing && keys.ControlLeft?1.05:1.7;
+    cameraStanceHeight=THREE.MathUtils.damp(cameraStanceHeight,targetCameraHeight,12,dt);
+    if(!grounded){
+      verticalVelocity-=18*dt;
+      jumpHeight+=verticalVelocity*dt;
+      if(jumpHeight<=0){
+        jumpHeight=0;
+        verticalVelocity=0;
+        grounded=true;
+      }
+    }
+    camera.position.y=cameraStanceHeight+jumpHeight;
+    camera.rotation.order='YXZ';
+    camera.rotation.set(pitch+recoilPitch,yaw,0);
+  }
   renderer.render(scene,camera);
   if(monitorElapsed>=.25){
     fpsEl.textContent=String(Math.round(monitorFrames/monitorElapsed));
