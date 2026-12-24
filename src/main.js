@@ -13,7 +13,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.VSMShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.querySelector('#app').prepend(renderer.domElement);
 
@@ -21,7 +21,12 @@ scene.add(new THREE.HemisphereLight(0xe6f5ff, 0x52616a, 2.1));
 const sun = new THREE.DirectionalLight(0xffedcf, 2.5);
 sun.position.set(-8, 16, 7);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -32;
+sun.shadow.camera.right = 32;
+sun.shadow.camera.top = 29;
+sun.shadow.camera.bottom = -27;
+sun.shadow.camera.updateProjectionMatrix();
 scene.add(sun);
 
 const materials = {
@@ -141,6 +146,11 @@ const ammoEl = document.querySelector('#ammo');
 const scoreEl = document.querySelector('#score');
 const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
+const performanceMonitor = document.querySelector('#performance-monitor');
+const fpsEl = document.querySelector('#perf-fps');
+const frameTimeEl = document.querySelector('#perf-frame-time');
+const drawCallsEl = document.querySelector('#perf-draw-calls');
+const trianglesEl = document.querySelector('#perf-triangles');
 
 function updateAmmo(){ ammoEl.innerHTML = `${ammo} <span>/ ${reserve}</span>`; }
 function resetPractice(){
@@ -220,6 +230,14 @@ document.addEventListener('mousemove',(e)=>{
   camera.rotation.set(pitch,yaw,0);
 });
 document.addEventListener('keydown',(e)=>{
+  if(e.code==='F3'){
+    e.preventDefault();
+    if(!e.repeat){
+      performanceMonitor.hidden=!performanceMonitor.hidden;
+      performanceMonitor.setAttribute('aria-hidden',String(performanceMonitor.hidden));
+    }
+    return;
+  }
   if(e.code==='Escape' && playing){
     pauseGame();
     return;
@@ -292,6 +310,7 @@ function collides(x,z){
 }
 
 const clock=new THREE.Clock();
+let monitorElapsed=0,monitorFrames=0;
 function updateWeaponObstruction(dt){
   camera.updateMatrixWorld(true);
   const origin=camera.getWorldPosition(new THREE.Vector3());
@@ -317,7 +336,10 @@ function updateWeaponObstruction(dt){
 }
 function animate(){
   requestAnimationFrame(animate);
-  const dt=Math.min(clock.getDelta(),.05);
+  const frameDelta=clock.getDelta();
+  const dt=Math.min(frameDelta,.05);
+  monitorElapsed+=frameDelta;
+  monitorFrames++;
   updateWeaponObstruction(dt);
   if(playing){
     direction.set(0,0,0);
@@ -336,6 +358,14 @@ function animate(){
     camera.position.y=1.7;
   }
   renderer.render(scene,camera);
+  if(monitorElapsed>=.25){
+    fpsEl.textContent=String(Math.round(monitorFrames/monitorElapsed));
+    frameTimeEl.textContent=`${(monitorElapsed/monitorFrames*1000).toFixed(1)} ms`;
+    drawCallsEl.textContent=String(renderer.info.render.calls);
+    trianglesEl.textContent=String(renderer.info.render.triangles);
+    monitorElapsed=0;
+    monitorFrames=0;
+  }
 }
 animate();
 
