@@ -143,6 +143,7 @@ const weaponStates=[
 let activeWeapon=weaponStates[0], fireHeld=false;
 const playerMaxHealth=100;
 let playerHealth=playerMaxHealth, playerDead=false;
+let damageFlashTimer, damageIndicatorTimer;
 let yaw=0, pitch=0, recoilPitch=0, isLocked=false, playing=false, score=0, hitMarkerTimer;
 const velocity = new THREE.Vector3();
 const direction = new THREE.Vector3();
@@ -154,6 +155,10 @@ const resetButton = document.querySelector('#reset-button');
 const ammoEl = document.querySelector('#ammo');
 const weaponNameEl = document.querySelector('#weapon-name');
 const playerHealthEl = document.querySelector('#player-health');
+const healthFill = document.querySelector('#health-fill');
+const damageFlash = document.querySelector('#damage-flash');
+const damageIndicator = document.querySelector('#damage-indicator');
+const deathOverlay = document.querySelector('#death-overlay');
 const scoreEl = document.querySelector('#score');
 const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
@@ -169,14 +174,41 @@ function updateAmmo(){
 }
 function updatePlayerHealth(){
   playerHealthEl.innerHTML=`${playerHealth} <span>/ ${playerMaxHealth}</span>`;
+  healthFill.style.width=`${playerHealth/playerMaxHealth*100}%`;
+  healthFill.style.backgroundColor=playerHealth<=25?'#f05a4f':'#70c8ff';
+}
+function showDamageFeedback(amount){
+  damageFlash.hidden=false;
+  damageFlash.classList.remove('active');
+  void damageFlash.offsetWidth;
+  damageFlash.classList.add('active');
+  clearTimeout(damageFlashTimer);
+  damageFlashTimer=setTimeout(()=>damageFlash.classList.remove('active'),120);
+  damageIndicator.hidden=false;
+  damageIndicator.textContent=`-${amount} HP`;
+  damageIndicator.classList.add('active');
+  clearTimeout(damageIndicatorTimer);
+  damageIndicatorTimer=setTimeout(()=>damageIndicator.classList.remove('active'),500);
+}
+function clearDamageEffects(){
+  clearTimeout(damageFlashTimer);
+  clearTimeout(damageIndicatorTimer);
+  damageFlash.classList.remove('active');
+  damageFlash.hidden=true;
+  damageIndicator.classList.remove('active');
+  damageIndicator.hidden=true;
+  damageIndicator.textContent='';
 }
 function applyPlayerDamage(amount){
   if(playerDead || !Number.isFinite(amount) || amount<=0)return;
+  const previousHealth=playerHealth;
   playerHealth=Math.max(0,playerHealth-amount);
   updatePlayerHealth();
+  showDamageFeedback(previousHealth-playerHealth);
   if(playerHealth===0){
     playerDead=true;
     clearHeldKeys();
+    deathOverlay.hidden=false;
     announce('YOU ARE DOWN — PRESS T TO RESET');
   }
 }
@@ -185,6 +217,8 @@ function resetPractice(){
   playerHealth=playerMaxHealth;
   playerDead=false;
   updatePlayerHealth();
+  clearDamageEffects();
+  deathOverlay.hidden=true;
   for(const target of targets){
     target.visible=true;
     target.position.copy(target.userData.spawnPosition);

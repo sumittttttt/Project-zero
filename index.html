@@ -16,7 +16,7 @@
         <div class="crosshair"><i></i><i></i><i></i><i></i></div>
         <div class="hud-bottom">
           <div class="hint" aria-label="Gameplay controls"><span>WASD MOVE</span><span>MOUSE AIM</span><span>CLICK SHOOT</span><span>T RESET</span><span>ESC PAUSE</span></div>
-          <div class="health"><small>HEALTH</small><strong id="player-health" aria-live="polite" aria-atomic="true">100 <span>/ 100</span></strong></div>
+          <div class="health"><small>HEALTH</small><strong id="player-health" aria-live="polite" aria-atomic="true">100 <span>/ 100</span></strong><div class="health-track"><div id="health-fill" class="health-fill"></div></div></div>
           <div class="ammo"><small id="weapon-name">PISTOL</small><strong id="ammo" aria-live="polite" aria-atomic="true">12 <span>/ 48</span></strong><div>R RELOAD · SCROLL SWITCH</div></div>
         </div>
       </div>
@@ -41,6 +41,11 @@
       </div>
       <div id="message" class="message" role="status" aria-live="polite" aria-atomic="true"></div>
       <div id="hit-marker" class="hit-marker" aria-hidden="true">✕</div>
+      <div id="damage-flash" class="damage-flash" aria-hidden="true" hidden></div>
+      <div id="damage-indicator" class="damage-indicator" aria-hidden="true" hidden></div>
+      <div id="death-overlay" class="death-overlay" role="alert" aria-live="assertive" hidden>
+        <div class="death-panel"><strong>YOU ARE DOWN</strong><span>PRESS T TO RESET PRACTICE</span></div>
+      </div>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>
