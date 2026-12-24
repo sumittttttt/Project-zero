@@ -93,6 +93,8 @@ function makeTarget(x,z){
   hitbox.position.y=1.2; hitbox.userData.target=group; group.add(hitbox);
   group.position.set(x,0,z);
   group.userData.hp=1;
+  group.userData.eliminated=false;
+  group.userData.spawnPosition=new THREE.Vector3(x,0,z);
   scene.add(group);
   targets.push(group);
 }
@@ -127,18 +129,42 @@ const obstructionHit=new THREE.Vector3();
 
 // Pointer-lock FPS controls
 const keys = {};
-let yaw=0, pitch=0, isLocked=false, playing=false, ammo=12, reserve=48, score=0, lastShot=0;
+let yaw=0, pitch=0, isLocked=false, playing=false, ammo=12, reserve=48, score=0, lastShot=0, hitMarkerTimer;
 const velocity = new THREE.Vector3();
 const direction = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
+const shotBlockerHit = new THREE.Vector3();
 const startScreen = document.querySelector('#start-screen');
 const startButton = document.querySelector('#start-button');
+const resetButton = document.querySelector('#reset-button');
 const ammoEl = document.querySelector('#ammo');
 const scoreEl = document.querySelector('#score');
 const messageEl = document.querySelector('#message');
 const hitMarker = document.querySelector('#hit-marker');
 
 function updateAmmo(){ ammoEl.innerHTML = `${ammo} <span>/ ${reserve}</span>`; }
+function resetPractice(){
+  clearHeldKeys();
+  for(const target of targets){
+    target.visible=true;
+    target.position.copy(target.userData.spawnPosition);
+    target.userData.hp=1;
+    target.userData.eliminated=false;
+  }
+  score=0;
+  scoreEl.textContent='00';
+  ammo=12;
+  reserve=48;
+  updateAmmo();
+  lastShot=0;
+  clearTimeout(announce.timer);
+  messageEl.textContent='';
+  messageEl.style.opacity='0';
+  clearTimeout(hitMarkerTimer);
+  hitMarker.style.opacity='0';
+  camera.position.y=1.7;
+  if(collides(camera.position.x,camera.position.z)) camera.position.set(0,1.7,9);
+}
 function announce(text,duration=1100){
   messageEl.textContent=text; messageEl.style.opacity='1';
   clearTimeout(announce.timer);
@@ -174,6 +200,10 @@ function startGame(){
   }
 }
 startButton.addEventListener('click',startGame);
+resetButton.addEventListener('click',()=>{
+  resetPractice();
+  startGame();
+});
 document.addEventListener('pointerlockchange',()=>{
   const wasLocked=isLocked;
   isLocked=document.pointerLockElement===renderer.domElement;
@@ -192,6 +222,10 @@ document.addEventListener('mousemove',(e)=>{
 document.addEventListener('keydown',(e)=>{
   if(e.code==='Escape' && playing){
     pauseGame();
+    return;
+  }
+  if(e.code==='KeyT'){
+    resetPractice();
     return;
   }
   if(!playing)return;
@@ -219,18 +253,29 @@ function shoot(){
   const now=performance.now();
   if(now-lastShot<180)return;
   lastShot=now;
-  if(ammo<=0){announce('PRESS R TO RELOAD');return;}
+  if(ammo<=0){announce(reserve>0?'PRESS R TO RELOAD':'OUT OF AMMO');return;}
   ammo--; updateAmmo();
   raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
   const hitboxes=[];
   targets.filter(t=>t.visible).forEach(t=>t.children.forEach(c=>{if(c.userData.target)hitboxes.push(c)}));
   const hits=raycaster.intersectObjects(hitboxes,false);
   if(hits.length){
-    const target=hits[0].object.userData.target;
-    target.visible=false; score++; scoreEl.textContent=String(score).padStart(2,'0');
-    hitMarker.style.opacity='1'; setTimeout(()=>hitMarker.style.opacity='0',120);
+    const firstHit=hits[0];
+    const blocked=solidBounds.some(solid=>{
+      const intersection=raycaster.ray.intersectBox(solid.box,shotBlockerHit);
+      return intersection && raycaster.ray.origin.distanceTo(shotBlockerHit)<firstHit.distance;
+    });
+    if(blocked)return;
+    const target=firstHit.object.userData.target;
+    if(target.userData.eliminated)return;
+    target.userData.eliminated=true;
+    target.visible=false;
+    score++; scoreEl.textContent=String(score).padStart(2,'0');
+    hitMarker.style.opacity='1';
+    clearTimeout(hitMarkerTimer);
+    hitMarkerTimer=setTimeout(()=>hitMarker.style.opacity='0',120);
     announce('TARGET ELIMINATED');
-    if(targets.every(t=>!t.visible)) announce('RANGE CLEARED — NICE WORK');
+    if(targets.every(t=>t.userData.eliminated)) announce('RANGE CLEARED — NICE WORK');
   }
 }
 
