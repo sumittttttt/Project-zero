@@ -7,6 +7,7 @@ This is a concise development record based on the repository and project history
 - Documented the four approved character concepts in `CHARACTER_BIBLE.md` and established technical art and asset-delivery standards in `TECHNICAL_ART_STANDARDS.md`.
 - Marked concept documentation complete. This milestone did not create 3D art, character models or gameplay implementation.
 - Recorded individual approved concept sheets as the visual source of truth, one-at-a-time character production, and the shared weapon-system rule.
+- Finalised Yuma's modelling specification and browser-oriented low-poly/mid-poly direction. Yuma production is ready to begin; no model has been created.
 
 ## Build 003 — Combat and player/enemy foundations
 

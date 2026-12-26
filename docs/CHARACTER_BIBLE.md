@@ -1,17 +1,21 @@
 # PROJECT ZERO — Character Bible
 
-The four individual approved concept sheets are the visual source of truth. Do not use the combined lineup poster as a replacement for individual references. Do not redesign or reinterpret an approved character without approval. Character production is introduced one model at a time.
+The four individual approved concept sheets are the visual source of truth. Do not use the combined lineup poster as a replacement for individual references. Do not redesign or reinterpret an approved character without approval. Character production is introduced one model at a time. For Yuma, the final approved written hair specification below overrides the inconsistent hairstyle appearance in his reference sheet.
 
 These are visual design specifications, not claims that production models or selectable characters exist. Agents use the shared weapon system; no agent has a unique personal weapon.
 
 ## Yuma — Agent 01
 
 - **Origin:** Japan.
-- **Concept:** Cyberpunk samurai.
-- **Palette:** Black and crimson with subtle silver.
-- **Head and face:** Black futuristic undercut with swept-back top; young, handsome face with an eyebrow scar. No mask.
-- **Clothing and armour:** Balanced samurai-inspired armour, including shoulder armour and layered waist armour.
-- **Signature visual:** Futuristic katana carried on his back as a visual prop within the shared-weapon system.
+- **Age:** 19.
+- **Role:** Duelist.
+- **Height and physique:** 178 cm; athletic and lean.
+- **Hair:** Black undercut with a longer, clean swept-back top.
+- **Face:** Fully visible, with the approved eyebrow scar. No mask.
+- **Outfit:** Futuristic samurai-inspired design with a high crimson-lined collar, long black coat, layered waist panels, asymmetric shoulder armour, forearm guards, loose tactical trousers and futuristic sneakers.
+- **Palette:** Matte black and crimson red with subtle silver; ash grey and natural skin tones where appropriate.
+- **Katana:** Sheathed diagonally on his back as a decorative character prop. It is not a unique gameplay weapon; all agents use the shared weapon system.
+- **Back detail:** Preserve the geometric back emblem shown in the reference where practical.
 
 ## Sara — Agent 02
 
